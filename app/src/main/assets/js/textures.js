@@ -1,0 +1,422 @@
+import * as THREE from '../vendor/three.module.js';
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return { c, ctx: c.getContext('2d') };
+}
+
+function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Seeded noise helper for crisp repeatable surface grain
+function seededRand(seed) {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+export function createTextureLibrary() {
+  const lib = {};
+
+  // 1. Carved Arabian Sandstone Brick + Bump
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(101);
+
+    ctx.fillStyle = '#d4a66a';
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 512, 512);
+
+    const rows = 4;
+    const rowH = 512 / rows;
+    for (let r = 0; r < rows; r++) {
+      const cols = 2;
+      const colW = 512 / cols;
+      const offset = (r % 2) * (colW * 0.5);
+      for (let col = -1; col <= cols; col++) {
+        const x = col * colW + offset;
+        const y = r * rowH;
+        const shade = Math.floor((rand() - 0.5) * 26);
+        const R = Math.min(255, Math.max(0, 222 + shade));
+        const G = Math.min(255, Math.max(0, 178 + shade));
+        const B = Math.min(255, Math.max(0, 118 + shade));
+
+        // Brick body
+        ctx.fillStyle = `rgb(${R},${G},${B})`;
+        ctx.fillRect(x + 5, y + 5, colW - 10, rowH - 10);
+
+        // Bevel highlight top/left
+        ctx.fillStyle = 'rgba(255,244,218,0.35)';
+        ctx.fillRect(x + 5, y + 5, colW - 10, 7);
+        ctx.fillRect(x + 5, y + 5, 7, rowH - 10);
+
+        // Bevel shadow bottom/right
+        ctx.fillStyle = 'rgba(110,68,26,0.32)';
+        ctx.fillRect(x + 5, y + rowH - 12, colW - 10, 7);
+        ctx.fillRect(x + colW - 12, y + 5, 7, rowH - 10);
+
+        // Mortar in bump map
+        bctx.fillStyle = '#d8d8d8';
+        bctx.fillRect(x + 6, y + 6, colW - 12, rowH - 12);
+        bctx.strokeStyle = '#303030';
+        bctx.lineWidth = 8;
+        bctx.strokeRect(x + 2, y + 2, colW - 4, rowH - 4);
+      }
+    }
+
+    // Subtle sandstone speckle
+    for (let i = 0; i < 4500; i++) {
+      const x = rand() * 512;
+      const y = rand() * 512;
+      const s = 1 + rand() * 2.5;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,245,220,0.16)' : 'rgba(120,76,32,0.14)';
+      ctx.fillRect(x, y, s, s);
+      bctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
+      bctx.fillRect(x, y, s, s);
+    }
+
+    lib.sandstoneMap = finalizeTexture(c, 1, 1, true);
+    lib.sandstoneBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 2. Fortress Grey/Carved Castle Stone (cool grey-blue stone blocks like Splash Buster + fortress pillars)
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(202);
+
+    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, '#9ba6b4');
+    grad.addColorStop(0.5, '#8692a1');
+    grad.addColorStop(1, '#717d8c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#999999';
+    bctx.fillRect(0, 0, 512, 512);
+
+    // Chiseled edge border
+    ctx.strokeStyle = 'rgba(235,245,255,0.35)';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(12, 12, 488, 488);
+    ctx.strokeStyle = 'rgba(42,50,62,0.4)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(4, 4, 504, 504);
+
+    // Subtle stone cracks & grain
+    for (let i = 0; i < 3500; i++) {
+      const x = rand() * 512;
+      const y = rand() * 512;
+      const sz = 1 + rand() * 3;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(30,38,48,0.15)';
+      ctx.fillRect(x, y, sz, sz);
+      bctx.fillStyle = rand() > 0.5 ? 'rgba(230,230,230,0.18)' : 'rgba(50,50,50,0.18)';
+      bctx.fillRect(x, y, sz, sz);
+    }
+
+    // Carved arabesque diamond center emblem
+    ctx.save();
+    ctx.translate(256, 256);
+    ctx.strokeStyle = 'rgba(218,185,112,0.45)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, -90);
+    ctx.lineTo(90, 0);
+    ctx.lineTo(0, 90);
+    ctx.lineTo(-90, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    lib.stoneMap = finalizeTexture(c, 1, 1, true);
+    lib.stoneBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 3. Dark Basalt Royal Stone (for volcanic / night biomes)
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const rand = seededRand(303);
+    ctx.fillStyle = '#474c5c';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let r = 0; r < 4; r++) {
+      for (let col = 0; col < 2; col++) {
+        const x = col * 256 + (r % 2) * 128 - 64;
+        const y = r * 128;
+        ctx.fillStyle = `rgb(${68 + Math.floor(rand() * 24)},${72 + Math.floor(rand() * 24)},${88 + Math.floor(rand() * 24)})`;
+        ctx.fillRect(x + 5, y + 5, 246, 118);
+        ctx.strokeStyle = 'rgba(230,178,76,0.28)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x + 12, y + 12, 232, 104);
+      }
+    }
+    lib.basaltMap = finalizeTexture(c, 1, 1, true);
+  }
+
+  // 4. Wood Bark (for cedar logs) + Bump
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(404);
+
+    ctx.fillStyle = '#7c4e2a';
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#777777';
+    bctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 160; i++) {
+      const x = rand() * 512;
+      const w = 4 + rand() * 14;
+      const dark = rand() > 0.45;
+      ctx.fillStyle = dark ? 'rgba(56,30,12,0.45)' : 'rgba(162,110,64,0.35)';
+      ctx.fillRect(x, 0, w, 512);
+      bctx.fillStyle = dark ? 'rgba(30,30,30,0.5)' : 'rgba(220,220,220,0.4)';
+      bctx.fillRect(x, 0, w, 512);
+    }
+    // Horizontal bark fissures
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = 'rgba(42,22,8,0.4)';
+      ctx.fillRect(rand() * 512, rand() * 512, 12 + rand() * 28, 3);
+    }
+    lib.barkMap = finalizeTexture(c, 1, 1, true);
+    lib.barkBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 5. Cut Log End-Grain (rings)
+  {
+    const { c, ctx } = makeCanvas(256, 256);
+    ctx.fillStyle = '#5e3819';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.beginPath();
+    ctx.arc(128, 128, 122, 0, Math.PI * 2);
+    ctx.fillStyle = '#d9b17b';
+    ctx.fill();
+
+    for (let r = 110; r > 10; r -= 11) {
+      ctx.beginPath();
+      ctx.arc(128, 128, r, 0, Math.PI * 2);
+      ctx.strokeStyle = r % 22 === 0 ? 'rgba(130,82,42,0.55)' : 'rgba(176,125,70,0.45)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    // Radial cracks
+    ctx.strokeStyle = 'rgba(92,52,22,0.55)';
+    ctx.lineWidth = 3;
+    for (let a = 0; a < 5; a++) {
+      const ang = a * 1.25 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(128, 128);
+      ctx.lineTo(128 + Math.cos(ang) * 95, 128 + Math.sin(ang) * 95);
+      ctx.stroke();
+    }
+    lib.logEndMap = finalizeTexture(c, 1, 1, true);
+  }
+
+  // 6. Cedar Timber Plank (for fortress beams & bridges)
+  {
+    const { c, ctx } = makeCanvas(512, 256);
+    const rand = seededRand(606);
+    ctx.fillStyle = '#b4783e';
+    ctx.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 90; i++) {
+      const y = rand() * 256;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(225,175,112,0.28)' : 'rgba(96,54,20,0.28)';
+      ctx.fillRect(0, y, 512, 2 + rand() * 5);
+    }
+    // Iron rivets on ends
+    ctx.fillStyle = '#3c3f46';
+    for (const rx of [26, 486]) {
+      for (const ry of [38, 218]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8b93a0';
+        ctx.beginPath();
+        ctx.arc(rx - 3, ry - 3, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#3c3f46';
+      }
+    }
+    ctx.strokeStyle = 'rgba(65,36,12,0.5)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 504, 248);
+    lib.plankMap = finalizeTexture(c, 1, 1, true);
+  }
+
+  // 7. Gunpowder / TNT Barrel
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    ctx.fillStyle = '#b9261f';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Vertical crimson wood staves
+    for (let x = 0; x < 512; x += 32) {
+      ctx.fillStyle = x % 64 === 0 ? 'rgba(255,110,80,0.16)' : 'rgba(65,8,8,0.28)';
+      ctx.fillRect(x, 0, 28, 512);
+      ctx.fillStyle = 'rgba(40,4,4,0.65)';
+      ctx.fillRect(x + 28, 0, 4, 512);
+    }
+    // Dark iron bands top & bottom
+    for (const y of [40, 430]) {
+      const g = ctx.createLinearGradient(0, y, 0, y + 42);
+      g.addColorStop(0, '#5a606c');
+      g.addColorStop(0.5, '#2b2e35');
+      g.addColorStop(1, '#1a1c21');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, 512, 42);
+      ctx.fillStyle = '#d4aa4c';
+      for (let rx = 24; rx < 512; rx += 64) {
+        ctx.beginPath();
+        ctx.arc(rx, y + 21, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Bright Gold Caution Band + Flame/TNT Emblem in middle
+    ctx.fillStyle = '#f5be36';
+    ctx.fillRect(0, 194, 512, 124);
+    ctx.fillStyle = '#24140e';
+    ctx.fillRect(0, 188, 512, 8);
+    ctx.fillRect(0, 316, 512, 8);
+
+    ctx.fillStyle = '#1f100b';
+    ctx.font = 'bold 78px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TNT', 128, 258);
+    ctx.fillText('TNT', 384, 258);
+
+    lib.barrelMap = finalizeTexture(c, 1, 1, true);
+  }
+
+  // 8. Ornate Arabian Dome Mosaic
+  {
+    const { c, ctx } = makeCanvas(512, 256);
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#f4c84a');
+    grad.addColorStop(0.45, '#d67428');
+    grad.addColorStop(1, '#8c2d23');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Geometric diamond tiles
+    ctx.strokeStyle = 'rgba(255,236,168,0.65)';
+    ctx.lineWidth = 4;
+    for (let y = 0; y < 256; y += 32) {
+      for (let x = 0; x < 512; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x + 16, y);
+        ctx.lineTo(x + 32, y + 16);
+        ctx.lineTo(x + 16, y + 32);
+        ctx.lineTo(x, y + 16);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+    // Turquoise rim band
+    ctx.fillStyle = '#1d8a8a';
+    ctx.fillRect(0, 220, 512, 36);
+    ctx.fillStyle = '#f4cb59';
+    ctx.fillRect(0, 214, 512, 8);
+    lib.domeMap = finalizeTexture(c, 2, 1, true);
+  }
+
+  // 9. Courtyard Cobblestone Ground + Bump
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(909);
+
+    ctx.fillStyle = '#9e886c';
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#404040';
+    bctx.fillRect(0, 0, 512, 512);
+
+    const grid = 6;
+    const cell = 512 / grid;
+    for (let r = 0; r < grid; r++) {
+      for (let col = 0; col < grid; col++) {
+        const cx = col * cell + (r % 2) * (cell * 0.45);
+        const cy = r * cell;
+        const v = Math.floor((rand() - 0.5) * 32);
+        ctx.fillStyle = `rgb(${176 + v},${154 + v},${124 + v})`;
+        ctx.beginPath();
+        ctx.roundRect((cx % 512) + 4, cy + 4, cell - 8, cell - 8, 12);
+        ctx.fill();
+
+        bctx.fillStyle = `rgb(${180 + v},${180 + v},${180 + v})`;
+        bctx.beginPath();
+        bctx.roundRect((cx % 512) + 5, cy + 5, cell - 10, cell - 10, 12);
+        bctx.fill();
+      }
+    }
+    lib.groundMap = finalizeTexture(c, 5, 5, true);
+    lib.groundBump = finalizeTexture(bc, 5, 5, false);
+  }
+
+  // 10. Ornate Cannon Bronze + Gold Filigree
+  {
+    const { c, ctx } = makeCanvas(512, 256);
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#8e5d3c');
+    grad.addColorStop(0.5, '#b87d50');
+    grad.addColorStop(1, '#6b442b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Golden Arabian filigree bands
+    ctx.strokeStyle = '#ffd966';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    for (let x = 0; x < 512; x += 42) {
+      ctx.moveTo(x, 128);
+      ctx.quadraticCurveTo(x + 21, 78, x + 42, 128);
+      ctx.quadraticCurveTo(x + 21, 178, x, 128);
+    }
+    ctx.stroke();
+
+    lib.cannonMap = finalizeTexture(c, 1, 1, true);
+  }
+
+  // 11. Glossy Splash Puddle Texture (organic splat alpha)
+  {
+    const { c, ctx } = makeCanvas(256, 256);
+    const rand = seededRand(1111);
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(128, 128, 62, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + (rand() - 0.5) * 0.3;
+      const d = 42 + rand() * 52;
+      const r = 14 + rand() * 24;
+      ctx.beginPath();
+      ctx.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Outer micro droplets
+    for (let i = 0; i < 14; i++) {
+      const a = rand() * Math.PI * 2;
+      const d = 88 + rand() * 28;
+      ctx.beginPath();
+      ctx.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 4 + rand() * 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    lib.splashAlpha = finalizeTexture(c, 1, 1, false);
+  }
+
+  return lib;
+}

@@ -1,0 +1,1300 @@
+import * as THREE from '../vendor/three.module.js';
+import * as CANNON from '../vendor/cannon-es.js';
+import { createTextureLibrary } from './textures.js';
+import { BIOMES, buildBiomeEnvironment } from './biomes.js';
+import { LEVELS, PLATFORM_TOP } from './levels.js';
+import { SoundManager } from './audio.js';
+
+const GRAVITY = -18.5;
+const CANNON_POS = new THREE.Vector3(0, 1.62, 11.4);
+
+const JAR_COLORS = {
+  ruby: { liquid: 0xe61c34, emissive: 0x6b0714, splash: 0xd9162e },
+  amber: { liquid: 0xffa617, emissive: 0x6e3d00, splash: 0xf59a0c },
+  emerald: { liquid: 0x16c768, emissive: 0x055428, splash: 0x12b85e },
+  sapphire: { liquid: 0x1f8cff, emissive: 0x06346e, splash: 0x177de6 },
+};
+
+export class CastleCannonGame {
+  constructor(canvas, callbacks) {
+    this.canvas = canvas;
+    this.cb = callbacks;
+    this.sound = new SoundManager();
+
+    // Renderer
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+
+    // Scene & Camera
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(48, 1, 0.2, 220);
+
+    // Lighting
+    this.hemiLight = new THREE.HemisphereLight(0x9fd0ff, 0xd49c56, 0.82);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff1cf, 2.35);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.width = 1024;
+    this.sunLight.shadow.mapSize.height = 1024;
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 65;
+    const d = 14;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0008;
+    this.scene.add(this.sunLight);
+
+    this.muzzleLight = new THREE.PointLight(0xff9c33, 0, 14);
+    this.scene.add(this.muzzleLight);
+
+    // Dedicated warm accent light on the royal foreground cannon
+    this.cannonLight = new THREE.PointLight(0xffe0a8, 10, 9);
+    this.cannonLight.position.set(1.5, 4.2, 13.0);
+    this.scene.add(this.cannonLight);
+
+    // Textures
+    this.textures = createTextureLibrary();
+
+    // Persistent Groups
+    this.envGroup = null;
+    this.levelGroup = new THREE.Group();
+    this.scene.add(this.levelGroup);
+
+    this.vfxGroup = new THREE.Group();
+    this.scene.add(this.vfxGroup);
+
+    // Cannon 3D Assembly
+    this.cannonGroup = this.buildRoyalCannon();
+    this.scene.add(this.cannonGroup);
+
+    // Trajectory Arc & Target Reticle
+    this.arcDots = [];
+    this.arcGroup = this.buildAimIndicators();
+    this.scene.add(this.arcGroup);
+
+    // Physics State
+    this.world = null;
+    this.pendingBodyRemovals = [];
+    this.bodies = []; // { mesh, body, type, meta, broken }
+    this.projectiles = []; // { mesh, body, ammoType, age, exploded }
+    this.particles = []; // { mesh, vx, vy, vz, life, maxLife, rotSpeed, gravity, scaleDecay }
+    this.puddles = []; // { mesh, targetScale, age }
+    this.shockwaves = []; // { mesh, age, maxAge, maxScale }
+
+    // Gameplay State
+    this.currentLevelIdx = 0;
+    this.levelData = null;
+    this.ammo = { standard: 5, bomb: 1, triple: 0 };
+    this.selectedAmmo = 'standard';
+    this.shotsFired = 0;
+    this.totalTargets = 0;
+    this.targetsLeft = 0;
+    this.score = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.state = 'menu'; // 'menu' | 'playing' | 'settling' | 'won' | 'lost'
+    this.settleTimer = 0;
+    this.winDelayTimer = 0;
+
+    // Camera / FX State
+    this.baseCamPos = new THREE.Vector3(0, 4.5, 16.5);
+    this.baseCamLook = new THREE.Vector3(0, 3.6, 0);
+    this.peekAngle = 0;
+    this.targetPeekAngle = 0;
+    this.shakeTime = 0;
+    this.shakeIntensity = 0;
+    this.slowMoTimer = 0;
+    this.cannonRecoil = 0;
+    this.cannonYaw = 0;
+    this.cannonPitch = 0.25;
+
+    // Aiming Input State
+    this.isAiming = false;
+    this.aimTarget = new THREE.Vector3(0, 3.8, 0);
+    this.raycaster = new THREE.Raycaster();
+    this.aimPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+    this.bindEvents();
+    this.resize();
+    this.loadLevel(0, false);
+
+    this.lastFrameTime = performance.now();
+    this.animate = this.animate.bind(this);
+    requestAnimationFrame(this.animate);
+  }
+
+  buildRoyalCannon() {
+    const root = new THREE.Group();
+    root.position.copy(CANNON_POS);
+
+    // Wooden Carriage Base with Gold Trim
+    const woodMat = new THREE.MeshStandardMaterial({
+      map: this.textures.plankMap,
+      roughness: 0.72,
+      metalness: 0.1,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xf0be46,
+      roughness: 0.28,
+      metalness: 0.82,
+    });
+    const bronzeMat = new THREE.MeshStandardMaterial({
+      map: this.textures.cannonMap,
+      roughness: 0.36,
+      metalness: 0.65,
+    });
+    const ironMat = new THREE.MeshStandardMaterial({
+      color: 0x262930,
+      roughness: 0.45,
+      metalness: 0.78,
+    });
+
+    // Left & Right Cheeks
+    for (const side of [-1, 1]) {
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.9, 2.0), woodMat);
+      cheek.position.set(side * 0.72, -0.35, 0.15);
+      cheek.castShadow = true;
+      root.add(cheek);
+
+      // Spoked Wooden Wheels with Gold Hubs
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.2, 16), woodMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * 0.96, -0.55, -0.2);
+      wheel.castShadow = true;
+      root.add(wheel);
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 20), ironMat);
+      rim.rotation.y = Math.PI / 2;
+      rim.position.set(side * 0.96, -0.55, -0.2);
+      root.add(rim);
+
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 12), goldMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(side * 0.96, -0.55, -0.2);
+      root.add(hub);
+    }
+
+    // Swivel Pivot for Yaw & Pitch
+    this.cannonYawPivot = new THREE.Group();
+    this.cannonYawPivot.position.set(0, 0.08, 0);
+    root.add(this.cannonYawPivot);
+
+    this.cannonPitchPivot = new THREE.Group();
+    this.cannonYawPivot.add(this.cannonPitchPivot);
+
+    this.cannonBarrelGroup = new THREE.Group();
+    this.cannonPitchPivot.add(this.cannonBarrelGroup);
+
+    // Tapered Bronze Barrel pointing along -Z
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 2.65, 20), bronzeMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0, -0.55);
+    barrel.castShadow = true;
+    this.cannonBarrelGroup.add(barrel);
+
+    // Ornate Gold Filigree Rings
+    for (const [rz, r] of [
+      [0.45, 0.61],
+      [-0.45, 0.52],
+      [-1.35, 0.45],
+      [-1.82, 0.49],
+    ]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.065, 10, 24), goldMat);
+      ring.position.set(0, 0, rz);
+      this.cannonBarrelGroup.add(ring);
+    }
+
+    // Dark Bore Opening
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.25, 16), ironMat);
+    bore.rotation.x = Math.PI / 2;
+    bore.position.set(0, 0, -1.82);
+    this.cannonBarrelGroup.add(bore);
+
+    // Royal Breech Knob
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), goldMat);
+    knob.position.set(0, 0, 0.92);
+    this.cannonBarrelGroup.add(knob);
+
+    // Golden Star Emblem on top of barrel
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldMat);
+    star.scale.set(1.1, 0.35, 1.1);
+    star.position.set(0, 0.56, 0.05);
+    this.cannonBarrelGroup.add(star);
+
+    return root;
+  }
+
+  buildAimIndicators() {
+    const group = new THREE.Group();
+    group.visible = false;
+
+    const dotGeo = new THREE.SphereGeometry(0.12, 10, 10);
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xffdf6b : 0xff8a2b,
+        transparent: true,
+        opacity: 0.95 - (i / 22),
+      });
+      const m = new THREE.Mesh(dotGeo, mat);
+      group.add(m);
+      this.arcDots.push(m);
+    }
+
+    // 3D Glowing Target Ring
+    const ringGroup = new THREE.Group();
+    const outer = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.72, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffd24c, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+    );
+    const inner = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.28, 20),
+      new THREE.MeshBasicMaterial({ color: 0xff4422, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+    );
+    ringGroup.add(outer, inner);
+    this.targetReticle = ringGroup;
+    group.add(ringGroup);
+
+    return group;
+  }
+
+  bindEvents() {
+    window.addEventListener('resize', () => this.resize());
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => this.resize()).observe(this.canvas.parentElement || document.body);
+    }
+
+    const onDown = (e) => {
+      if (this.state !== 'playing') return;
+      if (e.target !== this.canvas) return;
+      this.sound.unlock();
+      this.isAiming = true;
+      this.updateAimFromClient(e.clientX, e.clientY);
+      this.arcGroup.visible = true;
+    };
+
+    const onMove = (e) => {
+      if (!this.isAiming || this.state !== 'playing') return;
+      this.updateAimFromClient(e.clientX, e.clientY);
+    };
+
+    const onUp = () => {
+      if (!this.isAiming) return;
+      this.isAiming = false;
+      this.arcGroup.visible = false;
+      if (this.state === 'playing') {
+        this.fireSelectedAmmo();
+      }
+    };
+
+    this.canvas.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', () => {
+      this.isAiming = false;
+      this.arcGroup.visible = false;
+    });
+  }
+
+  resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w <= 0 || h <= 0) return;
+
+    this.renderer.setSize(w, h, false);
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+
+    // Responsive 3D Framing: Portrait / Samsung Z Fold Square / Landscape
+    if (aspect < 0.72) {
+      // Tall phone Portrait
+      this.camera.fov = 56;
+      this.baseCamPos.set(0, 4.9, 17.6);
+      this.baseCamLook.set(0, 3.6, 0);
+    } else if (aspect < 1.15) {
+      // Samsung Z Fold Unfolded (square-ish) or tablet portrait
+      this.camera.fov = 52;
+      this.baseCamPos.set(0, 4.5, 16.8);
+      this.baseCamLook.set(0, 3.35, 0);
+    } else {
+      // Widescreen Landscape
+      this.camera.fov = 48;
+      this.baseCamPos.set(0, 4.45, 16.4);
+      this.baseCamLook.set(0, 3.25, 0);
+    }
+
+    this.camera.updateProjectionMatrix();
+  }
+
+  togglePeekAngle() {
+    if (this.targetPeekAngle === 0) this.targetPeekAngle = 0.42;
+    else if (this.targetPeekAngle > 0) this.targetPeekAngle = -0.42;
+    else this.targetPeekAngle = 0;
+    return this.targetPeekAngle;
+  }
+
+  setSelectedAmmo(type) {
+    if ((this.ammo[type] || 0) > 0) {
+      this.selectedAmmo = type;
+      this.emitHud();
+    }
+  }
+
+  getMuzzleWorldPos() {
+    const v = new THREE.Vector3(0, 0, -2.05);
+    this.cannonBarrelGroup.localToWorld(v);
+    return v;
+  }
+
+  computeLaunchVelocity(target, speed) {
+    const muzzle = this.getMuzzleWorldPos();
+    const dx = target.x - muzzle.x;
+    const dy = target.y - muzzle.y;
+    const dz = target.z - muzzle.z;
+    const horizDist = Math.hypot(dx, dz);
+    const flightTime = Math.max(0.28, horizDist / speed);
+    const vx = dx / flightTime;
+    const vz = dz / flightTime;
+    const vy = (dy - 0.5 * GRAVITY * flightTime * flightTime) / flightTime;
+    return { muzzle, vel: new THREE.Vector3(vx, vy, vz), flightTime };
+  }
+
+  updateAimFromClient(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+
+    // First try hitting castle meshes directly for pinpoint targeting!
+    const targetMeshes = this.bodies.filter((b) => !b.broken).map((b) => b.mesh);
+    const hits = this.raycaster.intersectObjects(targetMeshes, true);
+
+    if (hits.length > 0 && hits[0].point.z < 5) {
+      this.aimTarget.copy(hits[0].point);
+    } else {
+      const hitPt = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.aimPlane, hitPt)) {
+        this.aimTarget.copy(hitPt);
+      }
+    }
+
+    // Clamp to sensible fortress bounds
+    this.aimTarget.x = THREE.MathUtils.clamp(this.aimTarget.x, -5.6, 5.6);
+    this.aimTarget.y = THREE.MathUtils.clamp(this.aimTarget.y, 1.5, 9.6);
+    this.aimTarget.z = THREE.MathUtils.clamp(this.aimTarget.z, -2.5, 2.5);
+
+    this.orientCannonAndArc();
+  }
+
+  orientCannonAndArc() {
+    const dx = this.aimTarget.x - CANNON_POS.x;
+    const dz = this.aimTarget.z - CANNON_POS.z;
+    const dy = this.aimTarget.y - CANNON_POS.y;
+    const dist = Math.hypot(dx, dz);
+
+    // Yaw around Y so barrel (-Z) aims toward target
+    this.cannonYaw = Math.atan2(-dx, -dz);
+    this.cannonPitch = THREE.MathUtils.clamp(Math.atan2(dy + 1.1, dist), -0.05, 0.72);
+    this.cannonYawPivot.rotation.y = this.cannonYaw;
+    this.cannonPitchPivot.rotation.x = this.cannonPitch;
+    this.cannonGroup.updateMatrixWorld(true);
+
+    const speed = this.selectedAmmo === 'bomb' ? 22.5 : this.selectedAmmo === 'triple' ? 25 : 24.5;
+    const { muzzle, vel, flightTime } = this.computeLaunchVelocity(this.aimTarget, speed);
+
+    for (let i = 0; i < this.arcDots.length; i++) {
+      const frac = (i + 1) / (this.arcDots.length + 0.5);
+      const t = frac * flightTime;
+      this.arcDots[i].position.set(
+        muzzle.x + vel.x * t,
+        muzzle.y + vel.y * t + 0.5 * GRAVITY * t * t,
+        muzzle.z + vel.z * t
+      );
+      const s = 0.75 + 0.35 * Math.sin(performance.now() * 0.008 + i * 0.6);
+      this.arcDots[i].scale.setScalar(s);
+    }
+
+    this.targetReticle.position.copy(this.aimTarget);
+    this.targetReticle.position.z += 0.35;
+    this.targetReticle.lookAt(this.camera.position);
+  }
+
+  clearSceneObjects() {
+    while (this.levelGroup.children.length > 0) {
+      this.levelGroup.remove(this.levelGroup.children[0]);
+    }
+    while (this.vfxGroup.children.length > 0) {
+      this.vfxGroup.remove(this.vfxGroup.children[0]);
+    }
+    if (this.envGroup) {
+      this.scene.remove(this.envGroup);
+      this.envGroup = null;
+    }
+    this.bodies = [];
+    this.pendingBodyRemovals = [];
+    this.projectiles = [];
+    this.particles = [];
+    this.puddles = [];
+    this.shockwaves = [];
+  }
+
+  loadLevel(index, startPlaying = true) {
+    this.currentLevelIdx = ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
+    this.levelData = LEVELS[this.currentLevelIdx];
+
+    this.clearSceneObjects();
+
+    // Build Biome
+    const { envGroup, biome } = buildBiomeEnvironment(this.scene, this.levelData.biome, this.textures);
+    this.envGroup = envGroup;
+    this.hemiLight.color.setHex(biome.hemiSky);
+    this.hemiLight.groundColor.setHex(biome.hemiGround);
+    this.hemiLight.intensity = biome.ambientIntensity;
+    this.sunLight.color.setHex(biome.sunColor);
+    this.sunLight.intensity = biome.sunIntensity;
+    this.sunLight.position.set(...biome.sunPos);
+
+    // Init Physics World
+    this.world = new CANNON.World();
+    this.world.gravity.set(0, GRAVITY, 0);
+    this.world.allowSleep = true;
+    this.world.broadphase = new CANNON.SAPBroadphase(this.world);
+    this.world.solver.iterations = 12;
+
+    const defaultMat = new CANNON.Material('default');
+    const contactMat = new CANNON.ContactMaterial(defaultMat, defaultMat, {
+      friction: 0.55,
+      restitution: 0.14,
+    });
+    this.world.addContactMaterial(contactMat);
+    this.world.defaultContactMaterial = contactMat;
+    this.defaultPhysMat = defaultMat;
+
+    // Ground collider (y = 0)
+    const groundBody = new CANNON.Body({ mass: 0, material: defaultMat });
+    groundBody.addShape(new CANNON.Plane());
+    groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+    this.world.addBody(groundBody);
+
+    // Fortress Pedestal Table (like Splash Buster + Arabian Citadel Plinth!)
+    this.buildPedestal(this.levelData.platformW, this.levelData.platformD, biome);
+
+    // Spawn all level pieces
+    this.totalTargets = 0;
+    for (const p of this.levelData.pieces) {
+      this.spawnPiece(p);
+    }
+    this.targetsLeft = this.totalTargets;
+
+    // Reset Ammo & Counters
+    this.ammo = { ...this.levelData.ammo };
+    this.selectedAmmo = 'standard';
+    this.shotsFired = 0;
+    this.score = 0;
+    this.comboCount = 0;
+    this.settleTimer = 0;
+    this.winDelayTimer = 0;
+    this.slowMoTimer = 0;
+    this.targetPeekAngle = 0;
+    this.state = startPlaying ? 'playing' : 'menu';
+
+    // Default cannon aim at center of castle
+    this.aimTarget.set(0, 4.0, 0);
+    this.orientCannonAndArc();
+
+    if (startPlaying) {
+      this.sound.startMusic(this.levelData.biome);
+    }
+    this.emitHud();
+  }
+
+  buildPedestal(w, d, biome) {
+    // Visual Stone Tabletop + Ornate Pillar Column Base
+    const topThickness = 0.55;
+    const topMat = new THREE.MeshStandardMaterial({
+      map: this.textures.sandstoneMap,
+      bumpMap: this.textures.sandstoneBump,
+      bumpScale: 0.1,
+      color: biome.pedestalTint,
+      roughness: 0.82,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xd9a843,
+      roughness: 0.4,
+      metalness: 0.55,
+    });
+
+    const topMesh = new THREE.Mesh(new THREE.BoxGeometry(w, topThickness, d), topMat);
+    topMesh.position.set(0, PLATFORM_TOP - topThickness / 2, 0);
+    topMesh.receiveShadow = true;
+    topMesh.castShadow = true;
+    this.levelGroup.add(topMesh);
+
+    // Golden Decorative Rim under tabletop
+    const rimMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.14, d + 0.18), trimMat);
+    rimMesh.position.set(0, PLATFORM_TOP - topThickness - 0.04, 0);
+    this.levelGroup.add(rimMesh);
+
+    // Central Pedestal Support Column (classic fortress table aesthetic)
+    const colH = PLATFORM_TOP - topThickness;
+    const colMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.55, colH, 12), topMat);
+    colMesh.position.set(0, colH / 2, 0);
+    colMesh.receiveShadow = true;
+    colMesh.castShadow = true;
+    this.levelGroup.add(colMesh);
+
+    // Physics Static Box for Pedestal Top
+    const topBody = new CANNON.Body({ mass: 0, material: this.defaultPhysMat });
+    topBody.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, topThickness / 2, d / 2)));
+    topBody.position.set(0, PLATFORM_TOP - topThickness / 2, 0);
+    this.world.addBody(topBody);
+  }
+
+  spawnPiece(p) {
+    let mesh, body, halfH = 0.5;
+    const sleepConfig = {
+      allowSleep: true,
+      sleepSpeedLimit: 0.22,
+      sleepTimeLimit: 0.35,
+      linearDamping: 0.12,
+      angularDamping: 0.18,
+    };
+
+    if (p.type === 'stone' || p.type === 'basalt' || p.type === 'plank') {
+      halfH = p.h / 2;
+      const mat =
+        p.type === 'plank'
+          ? new THREE.MeshStandardMaterial({
+              map: this.textures.plankMap,
+              roughness: 0.78,
+              metalness: 0.06,
+            })
+          : p.type === 'basalt'
+            ? new THREE.MeshStandardMaterial({
+                map: this.textures.basaltMap,
+                bumpMap: this.textures.stoneBump,
+                bumpScale: 0.08,
+                roughness: 0.72,
+                metalness: 0.15,
+              })
+            : new THREE.MeshStandardMaterial({
+                map: this.levelData.biome === 0 ? this.textures.sandstoneMap : this.textures.stoneMap,
+                bumpMap: this.textures.stoneBump,
+                bumpScale: 0.09,
+                roughness: 0.8,
+                metalness: 0.06,
+              });
+
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const mass = p.type === 'plank' ? p.w * p.h * p.d * 1.1 : p.type === 'basalt' ? p.w * p.h * p.d * 2.4 : p.w * p.h * p.d * 1.8;
+      body = new CANNON.Body({ mass, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Box(new CANNON.Vec3(p.w / 2, p.h / 2, p.d / 2)));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    } else if (p.type === 'log') {
+      const r = p.r || 0.4;
+      const len = p.len || 2.6;
+      const axis = p.axis || 'z';
+      halfH = axis === 'y' ? len / 2 : r;
+
+      const sideMat = new THREE.MeshStandardMaterial({
+        map: this.textures.barkMap,
+        bumpMap: this.textures.barkBump,
+        bumpScale: 0.12,
+        roughness: 0.88,
+      });
+      const capMat = new THREE.MeshStandardMaterial({
+        map: this.textures.logEndMap,
+        roughness: 0.82,
+      });
+      const geo = new THREE.CylinderGeometry(r, r, len, 14);
+      mesh = new THREE.Mesh(geo, [sideMat, capMat, capMat]);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      body = new CANNON.Body({ mass: 2.2, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Cylinder(r, r, len, 10));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+      if (axis === 'z') {
+        body.quaternion.setFromEuler(Math.PI / 2, 0, 0);
+      } else if (axis === 'x') {
+        body.quaternion.setFromEuler(0, 0, Math.PI / 2);
+      }
+    } else if (p.type === 'jar') {
+      // Glowing Enchanted Liquid Amphora / Jar (Target!)
+      this.totalTargets++;
+      const r = 0.4;
+      const h = 1.05;
+      halfH = h / 2;
+      const col = JAR_COLORS[p.color] || JAR_COLORS.ruby;
+
+      const jarGroup = new THREE.Group();
+      // Glossy Liquid Core
+      const liquidMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.82, r * 0.86, h * 0.72, 16),
+        new THREE.MeshStandardMaterial({
+          color: col.liquid,
+          emissive: col.emissive,
+          emissiveIntensity: 0.55,
+          roughness: 0.12,
+          metalness: 0.08,
+        })
+      );
+      liquidMesh.position.y = -0.06;
+      jarGroup.add(liquidMesh);
+
+      // Outer Translucent Glass Vessel
+      const glassMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.94, r, h * 0.86, 16),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.08,
+          metalness: 0.05,
+          transmission: 0.35,
+          transparent: true,
+          opacity: 0.42,
+        })
+      );
+      glassMesh.position.y = -0.03;
+      glassMesh.castShadow = true;
+      jarGroup.add(glassMesh);
+
+      // Gold Collar & Cork Stopper
+      const neck = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.55, r * 0.65, 0.16, 12),
+        new THREE.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.75, roughness: 0.3 })
+      );
+      neck.position.y = h * 0.42;
+      jarGroup.add(neck);
+
+      const cork = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.42, r * 0.48, 0.14, 12),
+        new THREE.MeshStandardMaterial({ color: 0x996535, roughness: 0.9 })
+      );
+      cork.position.y = h * 0.5;
+      jarGroup.add(cork);
+
+      mesh = jarGroup;
+      body = new CANNON.Body({ mass: 1.35, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Cylinder(r, r, h, 10));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    } else if (p.type === 'barrel') {
+      const r = 0.46;
+      const h = 1.12;
+      halfH = h / 2;
+
+      const barrelGroup = new THREE.Group();
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r * 0.95, h, 16),
+        new THREE.MeshStandardMaterial({
+          map: this.textures.barrelMap,
+          roughness: 0.55,
+          metalness: 0.18,
+        })
+      );
+      cyl.castShadow = true;
+      cyl.receiveShadow = true;
+      barrelGroup.add(cyl);
+
+      // Glowing Fuse Spark on Top
+      const spark = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffdd55 })
+      );
+      spark.position.y = h / 2 + 0.08;
+      spark.name = 'fuse_spark';
+      barrelGroup.add(spark);
+
+      mesh = barrelGroup;
+      body = new CANNON.Body({ mass: 1.85, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Cylinder(r, r, h, 10));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    } else if (p.type === 'dome') {
+      const r = p.r || 0.72;
+      const h = r * 1.15;
+      halfH = h / 2;
+
+      const domeGroup = new THREE.Group();
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        new THREE.MeshStandardMaterial({
+          map: this.textures.domeMap,
+          roughness: 0.35,
+          metalness: 0.25,
+        })
+      );
+      cap.position.y = -h * 0.32;
+      cap.castShadow = true;
+      domeGroup.add(cap);
+
+      const spire = new THREE.Mesh(
+        new THREE.ConeGeometry(0.11, 0.55, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf7cc52, metalness: 0.8, roughness: 0.25 })
+      );
+      spire.position.y = h * 0.55;
+      domeGroup.add(spire);
+
+      mesh = domeGroup;
+      body = new CANNON.Body({ mass: 1.4, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Cylinder(r * 0.7, r * 0.92, h, 10));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    }
+
+    if (!mesh || !body) return;
+
+    // Start asleep so tower is rock-solid until struck!
+    body.sleep();
+    mesh.position.copy(body.position);
+    mesh.quaternion.copy(body.quaternion);
+
+    const record = { mesh, body, type: p.type, meta: p, broken: false };
+
+    // Impact listener for shattering jars, exploding barrels, and sound effects
+    body.addEventListener('collide', (ev) => {
+      if (record.broken) return;
+      const relVel = Math.abs(ev.contact.getImpactVelocityAlongNormal());
+      if (relVel < 1.3) return;
+
+      if (record.type === 'jar' && relVel > 2.15) {
+        this.shatterJar(record);
+      } else if (record.type === 'barrel' && relVel > 2.35) {
+        this.detonateBarrel(record);
+      } else if (relVel > 2.6) {
+        this.sound.playImpact(record.type === 'plank' || record.type === 'log' ? 'wood' : 'stone', relVel);
+      }
+    });
+
+    this.levelGroup.add(mesh);
+    this.world.addBody(body);
+    this.bodies.push(record);
+  }
+
+  fireSelectedAmmo() {
+    if ((this.ammo[this.selectedAmmo] || 0) <= 0) {
+      // Auto-fallback to any available ammo
+      const next = ['standard', 'bomb', 'triple'].find((k) => (this.ammo[k] || 0) > 0);
+      if (!next) return;
+      this.selectedAmmo = next;
+    }
+
+    this.ammo[this.selectedAmmo]--;
+    this.shotsFired++;
+    this.cannonRecoil = 1.0;
+    this.shakeScreen(0.16, 0.14);
+    this.sound.playCannonFire(this.selectedAmmo);
+
+    // Wake up the castle on shot
+    const speed = this.selectedAmmo === 'bomb' ? 22.5 : this.selectedAmmo === 'triple' ? 25 : 24.5;
+    const { muzzle, vel } = this.computeLaunchVelocity(this.aimTarget, speed);
+
+    // Muzzle Flash + Smoke Ring
+    this.muzzleLight.position.copy(muzzle);
+    this.muzzleLight.intensity = 9.0;
+    this.spawnBurstParticles(muzzle, 0xffaa33, 14, 5.5, 0.35, 0.22);
+    this.spawnBurstParticles(muzzle, 0xd8d8d8, 10, 3.2, 0.65, 0.32);
+
+    if (this.selectedAmmo === 'triple') {
+      const spreads = [-0.11, 0, 0.11];
+      for (const ang of spreads) {
+        const v = vel.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+        this.spawnProjectile(muzzle, v, 'triple');
+      }
+    } else {
+      this.spawnProjectile(muzzle, vel, this.selectedAmmo);
+    }
+
+    // Auto-switch if current ammo ran out
+    if (this.ammo[this.selectedAmmo] <= 0) {
+      const next = ['standard', 'bomb', 'triple'].find((k) => (this.ammo[k] || 0) > 0);
+      if (next) this.selectedAmmo = next;
+    }
+
+    const totalRemaining = this.getTotalAmmo();
+    if (totalRemaining === 0) {
+      this.state = 'settling';
+      this.settleTimer = 3.2;
+    }
+
+    this.emitHud();
+  }
+
+  spawnProjectile(pos, vel, ammoType) {
+    const r = ammoType === 'bomb' ? 0.46 : ammoType === 'triple' ? 0.34 : 0.42;
+    const mat =
+      ammoType === 'bomb'
+        ? new THREE.MeshStandardMaterial({
+            color: 0xff5a1f,
+            emissive: 0xff3c00,
+            emissiveIntensity: 0.9,
+            roughness: 0.25,
+          })
+        : ammoType === 'triple'
+          ? new THREE.MeshStandardMaterial({
+              color: 0xf5c842,
+              emissive: 0x6b4500,
+              emissiveIntensity: 0.3,
+              metalness: 0.85,
+              roughness: 0.22,
+            })
+          : new THREE.MeshStandardMaterial({
+              color: 0x2d323b,
+              emissive: 0x451a05,
+              emissiveIntensity: 0.25,
+              metalness: 0.78,
+              roughness: 0.28,
+            });
+
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 14), mat);
+    mesh.castShadow = true;
+    mesh.position.copy(pos);
+    this.vfxGroup.add(mesh);
+
+    const mass = ammoType === 'bomb' ? 7.5 : ammoType === 'triple' ? 4.8 : 6.8;
+    const body = new CANNON.Body({
+      mass,
+      material: this.defaultPhysMat,
+      linearDamping: 0.02,
+    });
+    body.addShape(new CANNON.Sphere(r));
+    body.position.set(pos.x, pos.y, pos.z);
+    body.velocity.set(vel.x, vel.y, vel.z);
+
+    const proj = { mesh, body, ammoType, age: 0, exploded: false };
+
+    body.addEventListener('collide', (ev) => {
+      if (proj.ammoType === 'bomb' && !proj.exploded) {
+        proj.exploded = true;
+        const p = new THREE.Vector3(body.position.x, body.position.y, body.position.z);
+        this.triggerExplosion(p, 5.2, 26);
+        this.removeProjectile(proj);
+      } else if (Math.abs(ev.contact.getImpactVelocityAlongNormal()) > 3) {
+        this.sound.playImpact('stone', 6);
+        const p = new THREE.Vector3(body.position.x, body.position.y, body.position.z);
+        this.spawnBurstParticles(p, 0xffd17a, 8, 5, 0.35, 0.12);
+      }
+    });
+
+    this.world.addBody(body);
+    this.projectiles.push(proj);
+  }
+
+  queueRemoveBody(body) {
+    if (!body) return;
+    body.collisionResponse = false;
+    body.type = CANNON.Body.STATIC;
+    body.position.set(0, -100, 0);
+    if (!this.pendingBodyRemovals.includes(body)) {
+      this.pendingBodyRemovals.push(body);
+    }
+  }
+
+  flushPendingRemovals() {
+    if (!this.world || this.pendingBodyRemovals.length === 0) return;
+    while (this.pendingBodyRemovals.length > 0) {
+      const b = this.pendingBodyRemovals.pop();
+      try {
+        this.world.removeBody(b);
+      } catch (_) {}
+    }
+  }
+
+  removeProjectile(proj) {
+    this.vfxGroup.remove(proj.mesh);
+    this.queueRemoveBody(proj.body);
+    const idx = this.projectiles.indexOf(proj);
+    if (idx >= 0) this.projectiles.splice(idx, 1);
+  }
+
+  shatterJar(record) {
+    if (record.broken) return;
+    record.broken = true;
+
+    const pos = new THREE.Vector3(record.body.position.x, record.body.position.y, record.body.position.z);
+    const col = JAR_COLORS[record.meta.color] || JAR_COLORS.ruby;
+
+    // Remove jar mesh & defer physics body removal safely
+    this.levelGroup.remove(record.mesh);
+    this.queueRemoveBody(record.body);
+
+    // Sound & Score
+    this.sound.playJarSplash();
+    this.targetsLeft = Math.max(0, this.targetsLeft - 1);
+    this.comboCount++;
+    this.comboTimer = 1.6;
+    const pts = 250 + (this.comboCount - 1) * 100;
+    this.score += pts;
+
+    // Rich Liquid Splash Droplets (Splash Buster Signature!)
+    this.spawnBurstParticles(pos, col.liquid, 38, 8.6, 0.95, 0.17, true);
+    // Glittering Glass Shards
+    this.spawnBurstParticles(pos, 0xe8f6ff, 14, 9.5, 0.65, 0.11, false);
+    // Glossy Liquid Splash Puddles on Pedestal or Ground!
+    this.spawnSplashPuddle(pos.x, pos.z, pos.y >= PLATFORM_TOP - 0.35 ? PLATFORM_TOP + 0.025 : 0.03, col.splash);
+
+    this.shakeScreen(0.14, 0.15);
+
+    if (this.targetsLeft === 0 && this.state !== 'won') {
+      this.slowMoTimer = 0.7;
+      this.winDelayTimer = 1.35;
+      this.state = 'won';
+      if (this.shotsFired === 1 && this.cb.onBanner) {
+        this.cb.onBanner('one_shot');
+      }
+    }
+
+    this.emitHud();
+  }
+
+  detonateBarrel(record) {
+    if (record.broken) return;
+    record.broken = true;
+    const pos = new THREE.Vector3(record.body.position.x, record.body.position.y, record.body.position.z);
+    this.levelGroup.remove(record.mesh);
+    this.queueRemoveBody(record.body);
+
+    this.score += 400;
+    this.triggerExplosion(pos, 6.4, 34);
+    this.slowMoTimer = 0.52;
+    this.emitHud();
+  }
+
+  triggerExplosion(center, radius, forceMag) {
+    this.sound.playExplosion();
+    this.shakeScreen(0.45, 0.42);
+
+    // Expanding Fiery Shockwave Ring
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 0.95, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffb833, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    ring.position.copy(center);
+    ring.rotation.x = -Math.PI / 2;
+    this.vfxGroup.add(ring);
+    this.shockwaves.push({ mesh: ring, age: 0, maxAge: 0.45, maxScale: radius * 1.4 });
+
+    // Glowing Fireball Core
+    const fire = new THREE.Mesh(
+      new THREE.SphereGeometry(0.9, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff6e1a, transparent: true, opacity: 0.92 })
+    );
+    fire.position.copy(center);
+    this.vfxGroup.add(fire);
+    this.shockwaves.push({ mesh: fire, age: 0, maxAge: 0.35, maxScale: radius * 0.65 });
+
+    // Fire Embers & Dark Smoke Clouds
+    this.spawnBurstParticles(center, 0xff6a1a, 24, 13.0, 0.72, 0.24);
+    this.spawnBurstParticles(center, 0xffe066, 16, 11.0, 0.55, 0.16);
+    this.spawnBurstParticles(center, 0x454545, 14, 6.0, 1.05, 0.38);
+
+    // Radial Physics Impulse + Chain Reactions
+    const chainBarrels = [];
+    const chainJars = [];
+
+    for (const rec of this.bodies) {
+      if (rec.broken) continue;
+      const bp = new THREE.Vector3(rec.body.position.x, rec.body.position.y, rec.body.position.z);
+      const diff = bp.sub(center);
+      const dist = diff.length();
+      if (dist < radius) {
+        rec.body.wakeUp();
+        const falloff = 1 - dist / radius;
+        const dir = dist > 0.05 ? diff.normalize() : new THREE.Vector3(0, 1, 0);
+        const imp = new CANNON.Vec3(
+          dir.x * forceMag * falloff,
+          (dir.y * 0.6 + 0.85) * forceMag * falloff,
+          dir.z * forceMag * falloff
+        );
+        rec.body.applyImpulse(imp);
+
+        if (rec.type === 'barrel' && dist < radius * 0.85) {
+          chainBarrels.push(rec);
+        } else if (rec.type === 'jar' && dist < radius * 0.78) {
+          chainJars.push(rec);
+        }
+      }
+    }
+
+    // Stagger chain reactions slightly for dramatic cascade!
+    chainJars.forEach((j, idx) => {
+      setTimeout(() => {
+        if (!j.broken) this.shatterJar(j);
+      }, 60 + idx * 45);
+    });
+    chainBarrels.forEach((b, idx) => {
+      setTimeout(() => {
+        if (!b.broken) this.detonateBarrel(b);
+      }, 140 + idx * 80);
+    });
+  }
+
+  spawnSplashPuddle(x, z, y, colorHex) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: 0.18,
+      alphaMap: this.textures.splashAlpha,
+      transparent: true,
+      opacity: 0.92,
+      roughness: 0.12,
+      metalness: 0.1,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = Math.random() * Math.PI * 2;
+    mesh.position.set(x, y + this.puddles.length * 0.002, z);
+    mesh.scale.setScalar(0.12);
+    this.vfxGroup.add(mesh);
+    this.puddles.push({ mesh, targetScale: 0.85 + Math.random() * 0.55, age: 0 });
+  }
+
+  spawnBurstParticles(pos, colorHex, count, speed, maxLife, size, glossy = false) {
+    const geo = glossy ? new THREE.SphereGeometry(size, 7, 6) : new THREE.DodecahedronGeometry(size, 0);
+    const mat = glossy
+      ? new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.1,
+          metalness: 0.08,
+          emissive: colorHex,
+          emissiveIntensity: 0.25,
+        })
+      : new THREE.MeshBasicMaterial({ color: colorHex });
+
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos);
+      this.vfxGroup.add(m);
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.85;
+      const sp = speed * (0.35 + Math.random() * 0.85);
+      this.particles.push({
+        mesh: m,
+        vx: Math.sin(phi) * Math.cos(theta) * sp,
+        vy: Math.cos(phi) * sp * 0.9 + 2.5,
+        vz: Math.sin(phi) * Math.sin(theta) * sp,
+        life: 0,
+        maxLife: maxLife * (0.7 + Math.random() * 0.5),
+        rotSpeed: (Math.random() - 0.5) * 10,
+        gravity: glossy ? -19 : -12,
+      });
+    }
+  }
+
+  shakeScreen(intensity, duration) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeTime = Math.max(this.shakeTime, duration);
+  }
+
+  getTotalAmmo() {
+    return (this.ammo.standard || 0) + (this.ammo.bomb || 0) + (this.ammo.triple || 0);
+  }
+
+  emitHud() {
+    if (!this.cb.onHudUpdate) return;
+    this.cb.onHudUpdate({
+      level: this.levelData.id,
+      nameAr: this.levelData.nameAr,
+      nameEn: this.levelData.nameEn,
+      biome: BIOMES[this.levelData.biome],
+      ammo: { ...this.ammo },
+      totalAmmo: this.getTotalAmmo(),
+      selectedAmmo: this.selectedAmmo,
+      targetsLeft: this.targetsLeft,
+      totalTargets: this.totalTargets,
+      score: this.score,
+      shotsFired: this.shotsFired,
+    });
+  }
+
+  computeStars() {
+    const remaining = this.getTotalAmmo();
+    if (this.shotsFired <= 2 || remaining >= 3) return 3;
+    if (remaining >= 1) return 2;
+    return 1;
+  }
+
+  animate(now) {
+    requestAnimationFrame(this.animate);
+    const rawDt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+    this.lastFrameTime = now;
+
+    // Slow Motion Factor
+    let timeScale = 1.0;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer -= rawDt;
+      timeScale = 0.3;
+    }
+    const dt = rawDt * timeScale;
+
+    // Step Physics World
+    if (this.world && this.state !== 'menu') {
+      this.world.step(1 / 60, dt, 3);
+      this.flushPendingRemovals();
+    }
+
+    // Sync Castle Bodies & Check Out-of-Bounds / Fallen Jars
+    for (const rec of this.bodies) {
+      if (rec.broken) continue;
+      rec.mesh.position.copy(rec.body.position);
+      rec.mesh.quaternion.copy(rec.body.quaternion);
+
+      if (rec.type === 'barrel') {
+        const spark = rec.mesh.getObjectByName('fuse_spark');
+        if (spark) {
+          spark.scale.setScalar(0.85 + 0.35 * Math.sin(now * 0.02));
+        }
+      }
+
+      if (rec.type === 'jar') {
+        // Shatter jar if knocked off the pedestal!
+        if (rec.body.position.y < PLATFORM_TOP - 0.55) {
+          this.shatterJar(rec);
+        }
+      }
+    }
+
+    // Sync Projectiles & Fireball Trails
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.age += dt;
+      p.mesh.position.copy(p.body.position);
+      p.mesh.quaternion.copy(p.body.quaternion);
+
+      if (p.ammoType === 'bomb' && Math.random() < 0.65) {
+        this.spawnBurstParticles(p.mesh.position, 0xff8822, 1, 1.5, 0.25, 0.14);
+      }
+
+      if (p.age > 5.5 || p.body.position.y < -4 || Math.abs(p.body.position.z) > 40) {
+        this.removeProjectile(p);
+      }
+    }
+
+    // Update Particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.life += rawDt;
+      if (pt.life >= pt.maxLife) {
+        this.vfxGroup.remove(pt.mesh);
+        this.particles.splice(i, 1);
+        continue;
+      }
+      pt.vy += pt.gravity * dt;
+      pt.mesh.position.x += pt.vx * dt;
+      pt.mesh.position.y += pt.vy * dt;
+      pt.mesh.position.z += pt.vz * dt;
+      if (pt.mesh.position.y < 0.08) {
+        pt.mesh.position.y = 0.08;
+        pt.vy *= -0.35;
+        pt.vx *= 0.65;
+        pt.vz *= 0.65;
+      }
+      pt.mesh.rotation.x += pt.rotSpeed * dt;
+      pt.mesh.rotation.y += pt.rotSpeed * dt;
+      const frac = 1 - pt.life / pt.maxLife;
+      pt.mesh.scale.setScalar(Math.max(0.01, frac));
+    }
+
+    // Animate Spreading Liquid Splash Puddles
+    for (const pd of this.puddles) {
+      pd.age += rawDt;
+      const t = Math.min(1, pd.age / 0.28);
+      const eased = 1 - Math.pow(1 - t, 3);
+      pd.mesh.scale.setScalar(0.12 + (pd.targetScale - 0.12) * eased);
+    }
+
+    // Animate Shockwaves
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.age += rawDt;
+      if (sw.age >= sw.maxAge) {
+        this.vfxGroup.remove(sw.mesh);
+        this.shockwaves.splice(i, 1);
+        continue;
+      }
+      const f = sw.age / sw.maxAge;
+      sw.mesh.scale.setScalar(1 + f * sw.maxScale);
+      sw.mesh.material.opacity = (1 - f) * 0.88;
+    }
+
+    // Cannon Recoil & Muzzle Flash Decay
+    if (this.cannonRecoil > 0) {
+      this.cannonRecoil = Math.max(0, this.cannonRecoil - rawDt * 4.2);
+      this.cannonBarrelGroup.position.z = Math.sin(this.cannonRecoil * Math.PI) * 0.48;
+    }
+    if (this.muzzleLight.intensity > 0) {
+      this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - rawDt * 38);
+    }
+
+    // Pulse Aim Arc when aiming
+    if (this.isAiming) {
+      this.orientCannonAndArc();
+      this.targetReticle.rotation.z += rawDt * 2.4;
+    }
+
+    // Combo timer decay
+    if (this.comboTimer > 0) {
+      this.comboTimer -= rawDt;
+      if (this.comboTimer <= 0) this.comboCount = 0;
+    }
+
+    // Win / Lose Timers
+    if (this.state === 'won' && this.winDelayTimer > 0) {
+      this.winDelayTimer -= rawDt;
+      if (this.winDelayTimer <= 0) {
+        const stars = this.computeStars();
+        this.sound.playVictory();
+        if (this.cb.onLevelComplete) {
+          this.cb.onLevelComplete({
+            level: this.levelData.id,
+            stars,
+            score: this.score + this.getTotalAmmo() * 300,
+            oneShot: this.shotsFired === 1,
+          });
+        }
+      }
+    } else if (this.state === 'settling') {
+      this.settleTimer -= rawDt;
+      if (this.settleTimer <= 0 && this.targetsLeft > 0) {
+        this.state = 'lost';
+        this.sound.playDefeat();
+        if (this.cb.onLevelFailed) {
+          this.cb.onLevelFailed({ level: this.levelData.id, targetsLeft: this.targetsLeft });
+        }
+      }
+    }
+
+    // Smooth Camera Position + Menu Scenic Orbit + Peek + Screen Shake
+    this.peekAngle += (this.targetPeekAngle - this.peekAngle) * Math.min(1, rawDt * 6);
+    const orbitAngle = this.state === 'menu' ? Math.sin(now * 0.00045) * 0.32 : this.peekAngle;
+
+    const camR = this.baseCamPos.z;
+    let cx = Math.sin(orbitAngle) * camR;
+    let cy = this.baseCamPos.y;
+    let cz = Math.cos(orbitAngle) * camR;
+
+    if (this.shakeTime > 0) {
+      this.shakeTime -= rawDt;
+      const mag = this.shakeIntensity * (this.shakeTime > 0 ? 1 : 0);
+      cx += (Math.random() - 0.5) * mag * 2;
+      cy += (Math.random() - 0.5) * mag * 2;
+    }
+
+    this.camera.position.set(cx, cy, cz);
+    this.camera.lookAt(this.baseCamLook);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}
