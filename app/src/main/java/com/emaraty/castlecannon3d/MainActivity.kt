@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         webView.onResume()
         applyImmersiveFullscreen()
         webView.evaluateJavascript(
-            "if(window.__castleGame && window.__castleGame.game && window.__castleGame.game.state==='playing') window.__castleGame.game.sound.startMusic(window.__castleGame.game.levelData.biome);",
+            "if(window.__castleGame && window.__castleGame.game && window.__castleGame.game.state==='playing') window.__castleGame.game.sound.startMusic(window.__castleGame.game.levelData.level);",
             null
         )
     }

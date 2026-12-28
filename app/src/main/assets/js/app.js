@@ -1,55 +1,82 @@
 import { CastleCannonGame } from './game3d.js';
-import { LEVELS } from './levels.js';
+import {
+  TOTAL_LEVELS,
+  MATCHES_PER_LEVEL,
+  AMMO_UNLOCK_LEVEL,
+  getLevelMeta,
+} from './levels.js';
 import { BIOMES } from './biomes.js';
 
-const STORAGE_KEY = 'castle_cannon_3d_save_v1';
+const STORAGE_KEY = 'castle_cannon_3d_save_v2';
 
 const I18N = {
   ar: {
     title: 'مدفع القلاع 3D',
-    subtitle: 'صوّب بذكاء، فجّر براميل البارود، وهدم الحصون بضربة واحدة!',
+    subtitle: '50 مستوى × 5 مباريات • 5 أنواع متفجرات تتفتح مع التقدم!',
     play: '▶ العب الآن',
-    levels: '🏰 المراحل (25)',
-    select_level: 'اختر المرحلة',
+    levels: '🏰 المستويات (50)',
+    select_level: 'اختر المستوى (50)',
     unlock_all: 'فتح الكل',
     ammo_iron: 'حديدية',
-    ammo_bomb: 'متفجرة',
+    ammo_bomb: 'نارية',
     ammo_triple: 'ثلاثية',
+    ammo_cluster: 'عنقودية',
+    ammo_mega: 'زلزالية',
     aim_hint: 'اسحب للتصويب نحو القلعة • اترك لإطلاق المدفع',
-    win_title: 'انتصار ساحق!',
-    win_oneshot: '🔥 هدمت القلعة بضربة واحدة أسطورية!',
-    win_sub: 'تم تحطيم جميع جرار القلعة بنجاح!',
+    win_match_title: 'اكتملت المباراة!',
+    win_level_title: 'اكتمل المستوى بالكامل! 🏆',
+    win_oneshot: '🔥 هدمت الهدف بضربة واحدة أسطورية!',
+    win_sub: 'تم تحطيم جميع جرار الهدف بنجاح!',
     lose_title: 'نفدت القذائف!',
     lose_sub: 'جرّب استهداف الأعمدة السفلية أو براميل الـ TNT!',
     score: 'النقاط',
     replay: '↻ إعادة',
-    next: 'المرحلة التالية ◀',
-    finish: 'أنهيت جميع المراحل! 🏆',
-    all_levels: 'قائمة المراحل',
+    next_match: 'المباراة التالية ◀',
+    next_level: 'المستوى التالي ◀',
+    finish: 'أنهيت الـ 50 مستوى! 🏆',
+    all_levels: 'قائمة المستويات',
     one_shot_banner: '🔥 ضربة واحدة أسطورية!',
+    hard_mode_banner: '⚔️ بدأت المستويات الصعبة + موسيقى المعركة الحماسية!',
+    unlock_bomb: '🔥 فتح متفجر جديد: القذيفة النارية!',
+    unlock_triple: '✨ فتح متفجر جديد: الطلقة الثلاثية!',
+    unlock_cluster: '🟢 فتح متفجر جديد: القذيفة العنقودية!',
+    unlock_mega: '🟣 فتح المتفجر الأسطوري: القذيفة الزلزالية!',
+    elite_tag: '🔥 صعب وحماسي',
+    level_prefix: 'م',
   },
   en: {
     title: 'Castle Cannon 3D',
-    subtitle: 'Aim smart, detonate gunpowder barrels, and topple fortresses in one shot!',
+    subtitle: '50 Levels × 5 Matches • 5 Unlockable Explosives!',
     play: '▶ Play Now',
-    levels: '🏰 Levels (25)',
-    select_level: 'Select Level',
+    levels: '🏰 Levels (50)',
+    select_level: 'Select Level (50)',
     unlock_all: 'Unlock All',
-    ammo_iron: 'Iron Ball',
-    ammo_bomb: 'Fire Bomb',
+    ammo_iron: 'Iron',
+    ammo_bomb: 'Fire',
     ammo_triple: 'Triple',
-    aim_hint: 'Drag to aim at the fortress • Release to fire!',
-    win_title: 'Fortress Crushed!',
+    ammo_cluster: 'Cluster',
+    ammo_mega: 'Seismic',
+    aim_hint: 'Drag to aim at the target • Release to fire!',
+    win_match_title: 'Match Cleared!',
+    win_level_title: 'Level Complete! 🏆',
     win_oneshot: '🔥 Legendary One-Shot Collapse!',
-    win_sub: 'All castle elixir jars shattered!',
+    win_sub: 'All target elixir jars shattered!',
     lose_title: 'Out of Ammo!',
-    lose_sub: 'Aim for bottom pillars or TNT barrels for chain collapses!',
+    lose_sub: 'Aim for lower pillars or TNT barrels for chain reactions!',
     score: 'Score',
     replay: '↻ Replay',
-    next: 'Next Level ▶',
-    finish: 'All Levels Cleared! 🏆',
+    next_match: 'Next Match ▶',
+    next_level: 'Next Level ▶',
+    finish: 'All 50 Levels Cleared! 🏆',
     all_levels: 'Level Select',
     one_shot_banner: '🔥 ONE SHOT MASTER!',
+    hard_mode_banner: '⚔️ HARD MODE + INTENSE BATTLE MUSIC UNLOCKED!',
+    unlock_bomb: '🔥 New Explosive: Fire Bomb!',
+    unlock_triple: '✨ New Explosive: Triple Scatter!',
+    unlock_cluster: '🟢 New Explosive: Cluster Bomblets!',
+    unlock_mega: '🟣 Ultimate Explosive: Seismic Mega-Nova!',
+    elite_tag: '🔥 Hard Mode',
+    level_prefix: 'L',
   },
 };
 
@@ -58,7 +85,13 @@ function loadSave() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
   } catch (_) {}
-  return { lang: 'ar', unlocked: 1, stars: {}, muted: false };
+  return {
+    lang: 'ar',
+    unlockedLevel: 1,
+    currentMatchByLevel: {}, // { level: 1..5 }
+    matchStars: {},          // { "L-M": 1..3 }
+    muted: false,
+  };
 }
 
 function writeSave(save) {
@@ -78,20 +111,28 @@ const screenResult = document.getElementById('screen-result');
 const fxBanner = document.getElementById('fx-banner');
 const aimHint = document.getElementById('aim-hint');
 
+const levelPill = document.getElementById('level-pill');
 const hudLevelNum = document.getElementById('hud-level-num');
+const hudMatchNum = document.getElementById('hud-match-num');
 const hudLevelName = document.getElementById('hud-level-name');
 const hudTargets = document.getElementById('hud-targets');
 const hudAmmoTotal = document.getElementById('hud-ammo-total');
-const cntStandard = document.getElementById('cnt-standard');
-const cntBomb = document.getElementById('cnt-bomb');
-const cntTriple = document.getElementById('cnt-triple');
-const homeStars = document.getElementById('home-stars');
 
+const cntMap = {
+  standard: document.getElementById('cnt-standard'),
+  bomb: document.getElementById('cnt-bomb'),
+  triple: document.getElementById('cnt-triple'),
+  cluster: document.getElementById('cnt-cluster'),
+  mega: document.getElementById('cnt-mega'),
+};
+
+const homeStars = document.getElementById('home-stars');
 const ammoButtons = Array.from(document.querySelectorAll('.ammo-btn'));
 const btnSound = document.getElementById('btn-sound');
 const btnPeek = document.getElementById('btn-peek');
 
 let game;
+let bannerTimer = null;
 
 function t(key) {
   return (I18N[save.lang] || I18N.ar)[key] || key;
@@ -107,22 +148,25 @@ function applyLanguage() {
   aimHint.textContent = t('aim_hint');
   updateHomeStars();
   if (game && game.levelData) {
-    hudLevelName.textContent = save.lang === 'ar' ? game.levelData.nameAr : game.levelData.nameEn;
+    hudLevelNum.textContent = `${t('level_prefix')}${game.levelData.level}`;
+    hudLevelName.textContent =
+      save.lang === 'ar' ? game.levelData.structureType.nameAr : game.levelData.structureType.nameEn;
   }
 }
 
 function updateHomeStars() {
-  const sum = Object.values(save.stars || {}).reduce((a, b) => a + b, 0);
-  homeStars.textContent = `${sum} / ${LEVELS.length * 3}`;
+  const sum = Object.values(save.matchStars || {}).reduce((a, b) => a + b, 0);
+  homeStars.textContent = `${sum} / ${TOTAL_LEVELS * MATCHES_PER_LEVEL * 3}`;
 }
 
 function showBanner(text) {
+  if (bannerTimer) clearTimeout(bannerTimer);
   fxBanner.textContent = text;
   fxBanner.classList.remove('hidden');
   fxBanner.style.animation = 'none';
   void fxBanner.offsetWidth;
   fxBanner.style.animation = '';
-  setTimeout(() => fxBanner.classList.add('hidden'), 1650);
+  bannerTimer = setTimeout(() => fxBanner.classList.add('hidden'), 2250);
 }
 
 function showScreen(name) {
@@ -132,71 +176,111 @@ function showScreen(name) {
   hud.classList.toggle('hidden', name !== 'game');
 }
 
-function startLevel(idx) {
+function startMatch(levelNum, matchNum = 1) {
   showScreen('game');
   btnPeek.classList.remove('active-peek');
-  aimHint.classList.toggle('hidden', idx > 1);
-  game.loadLevel(idx, true);
+  aimHint.classList.toggle('hidden', !(levelNum === 1 && matchNum === 1));
+  game.loadMatch(levelNum, matchNum, true);
+
+  // Celebratory banner on milestones (Level 25 Hard Mode or newly unlocked explosive!)
+  if (matchNum === 1) {
+    if (levelNum === 25) {
+      showBanner(t('hard_mode_banner'));
+    } else if (game.levelData.newlyUnlockedAmmo) {
+      showBanner(t(`unlock_${game.levelData.newlyUnlockedAmmo}`));
+    }
+  }
+}
+
+function getClearedMatchesCount(lvl) {
+  let count = 0;
+  for (let m = 1; m <= MATCHES_PER_LEVEL; m++) {
+    if ((save.matchStars[`${lvl}-${m}`] || 0) > 0) count++;
+  }
+  return count;
 }
 
 function renderLevelsGrid() {
   const wrap = document.getElementById('levels-grid-wrap');
   wrap.innerHTML = '';
 
-  BIOMES.forEach((b, bIdx) => {
+  // 10 Chapters of 5 Levels each = 50 Levels!
+  for (let chap = 0; chap < 10; chap++) {
+    const startLvl = chap * 5 + 1;
+    const endLvl = startLvl + 4;
+    const biome = BIOMES[chap % BIOMES.length];
+    const isElite = startLvl >= 26 || endLvl >= 25;
+
     const sec = document.createElement('div');
-    sec.className = 'biome-section';
+    sec.className = `biome-section ${startLvl >= 25 ? 'elite-chapter' : ''}`;
 
     const title = document.createElement('div');
     title.className = 'biome-title';
-    title.innerHTML = `<span class="biome-dot" style="background:${b.accentColor}"></span>${
-      save.lang === 'ar' ? b.nameAr : b.nameEn
-    }`;
+    const bName = save.lang === 'ar' ? biome.nameAr : biome.nameEn;
+    title.innerHTML = `
+      <span class="biome-title-left">
+        <span class="biome-dot" style="background:${biome.accentColor}"></span>
+        <span>${bName} (${startLvl}–${endLvl})</span>
+      </span>
+      ${isElite ? `<span class="elite-tag">${t('elite_tag')}</span>` : ''}
+    `;
     sec.appendChild(title);
 
     const row = document.createElement('div');
     row.className = 'level-row';
 
-    LEVELS.filter((l) => l.biome === bIdx).forEach((lvl) => {
-      const unlocked = lvl.id <= save.unlocked;
-      const earned = save.stars[lvl.id] || 0;
+    for (let lvl = startLvl; lvl <= endLvl; lvl++) {
+      const meta = getLevelMeta(lvl);
+      const unlocked = lvl <= save.unlockedLevel;
+      const cleared = getClearedMatchesCount(lvl);
+
       const btn = document.createElement('button');
-      btn.className = `lvl-tile ${unlocked ? '' : 'locked'}`;
-      btn.innerHTML = `<span>${unlocked ? lvl.id : '🔒'}</span><span class="lvl-stars">${
-        unlocked ? '⭐'.repeat(earned) + '☆'.repeat(3 - earned) : ''
-      }</span>`;
+      btn.className = `lvl-tile ${meta.hardMode ? 'hard-tile' : ''} ${unlocked ? '' : 'locked'}`;
+      const structLabel = save.lang === 'ar' ? meta.structureType.nameAr : meta.structureType.nameEn;
+
+      btn.innerHTML = `
+        <span>${unlocked ? lvl : '🔒'}</span>
+        <span class="lvl-type">${structLabel}</span>
+        <span class="lvl-prog">${unlocked ? `${cleared}/${MATCHES_PER_LEVEL}` : ''}</span>
+      `;
+
       if (unlocked) {
         btn.addEventListener('click', () => {
           game.sound.unlock();
-          startLevel(lvl.id - 1);
+          const resumeMatch = Math.min(MATCHES_PER_LEVEL, cleared + 1);
+          startMatch(lvl, cleared >= MATCHES_PER_LEVEL ? 1 : resumeMatch);
         });
       }
       row.appendChild(btn);
-    });
+    }
 
     sec.appendChild(row);
     wrap.appendChild(sec);
-  });
+  }
 }
 
 // Initialize 3D Engine
 game = new CastleCannonGame(canvas, {
   onHudUpdate: (data) => {
-    hudLevelNum.textContent = data.level;
-    hudLevelName.textContent = save.lang === 'ar' ? data.nameAr : data.nameEn;
+    hudLevelNum.textContent = `${t('level_prefix')}${data.level}`;
+    hudMatchNum.textContent = `${data.match}/${MATCHES_PER_LEVEL}`;
+    hudLevelName.textContent = save.lang === 'ar' ? data.structureType.nameAr : data.structureType.nameEn;
+    levelPill.classList.toggle('hard-mode', !!data.hardMode);
+
     hudTargets.textContent = `${data.targetsLeft}`;
     hudAmmoTotal.textContent = `${data.totalAmmo}`;
-    cntStandard.textContent = data.ammo.standard || 0;
-    cntBomb.textContent = data.ammo.bomb || 0;
-    cntTriple.textContent = data.ammo.triple || 0;
 
     if (data.shotsFired > 0) {
       aimHint.classList.add('hidden');
     }
 
+    // Show ONLY unlocked explosive types for this level (starts with 1 type, grows to 5!)
     ammoButtons.forEach((btn) => {
       const type = btn.dataset.ammo;
+      const unlockedForLevel = data.level >= (AMMO_UNLOCK_LEVEL[type] || 1);
       const count = data.ammo[type] || 0;
+      btn.classList.toggle('hidden', !unlockedForLevel);
+      if (cntMap[type]) cntMap[type].textContent = count;
       btn.classList.toggle('active', data.selectedAmmo === type);
       btn.classList.toggle('empty', count <= 0);
     });
@@ -204,31 +288,47 @@ game = new CastleCannonGame(canvas, {
   onBanner: (type) => {
     if (type === 'one_shot') showBanner(t('one_shot_banner'));
   },
-  onLevelComplete: ({ level, stars, score, oneShot }) => {
-    save.stars[level] = Math.max(save.stars[level] || 0, stars);
-    save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, level + 1));
+  onLevelComplete: ({ level, match, stars, score, oneShot }) => {
+    const key = `${level}-${match}`;
+    save.matchStars[key] = Math.max(save.matchStars[key] || 0, stars);
+
+    const isLevelComplete = match >= MATCHES_PER_LEVEL;
+    if (isLevelComplete) {
+      save.unlockedLevel = Math.max(save.unlockedLevel, Math.min(TOTAL_LEVELS, level + 1));
+      save.currentMatchByLevel[level] = 1;
+    } else {
+      save.currentMatchByLevel[level] = match + 1;
+    }
     writeSave(save);
     updateHomeStars();
 
-    document.getElementById('result-badge').textContent = '🏆';
-    document.getElementById('result-title').textContent = t('win_title');
+    document.getElementById('result-badge').textContent = isLevelComplete ? '🏆' : '⭐';
+    document.getElementById('result-title').textContent = isLevelComplete
+      ? t('win_level_title')
+      : `${t('win_match_title')} (${match}/${MATCHES_PER_LEVEL})`;
     document.getElementById('result-stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
     document.getElementById('result-sub').textContent = oneShot ? t('win_oneshot') : t('win_sub');
     document.getElementById('result-score').textContent = score.toLocaleString();
 
     const nextBtn = document.getElementById('btn-res-next');
     nextBtn.classList.remove('hidden');
-    nextBtn.textContent = level < LEVELS.length ? t('next') : t('finish');
-    nextBtn.onclick = () => {
-      if (level < LEVELS.length) startLevel(level);
-      else {
+
+    if (!isLevelComplete) {
+      nextBtn.textContent = `${t('next_match')} (${match + 1}/${MATCHES_PER_LEVEL})`;
+      nextBtn.onclick = () => startMatch(level, match + 1);
+    } else if (level < TOTAL_LEVELS) {
+      nextBtn.textContent = `${t('next_level')} (${level + 1})`;
+      nextBtn.onclick = () => startMatch(level + 1, 1);
+    } else {
+      nextBtn.textContent = t('finish');
+      nextBtn.onclick = () => {
         renderLevelsGrid();
         showScreen('levels');
-      }
-    };
+      };
+    }
     showScreen('result');
   },
-  onLevelFailed: () => {
+  onLevelFailed: ({ level, match }) => {
     document.getElementById('result-badge').textContent = '💥';
     document.getElementById('result-title').textContent = t('lose_title');
     document.getElementById('result-stars').textContent = '☆☆☆';
@@ -239,7 +339,6 @@ game = new CastleCannonGame(canvas, {
   },
 });
 
-// Restore sound state
 if (save.muted) {
   game.sound.setMuted(true);
   btnSound.textContent = '🔇';
@@ -254,8 +353,9 @@ document.getElementById('btn-lang').addEventListener('click', () => {
 
 document.getElementById('btn-play').addEventListener('click', () => {
   game.sound.unlock();
-  const nextIdx = Math.min(LEVELS.length - 1, Math.max(0, (save.unlocked || 1) - 1));
-  startLevel(nextIdx);
+  const lvl = Math.min(TOTAL_LEVELS, Math.max(1, save.unlockedLevel || 1));
+  const m = Math.min(MATCHES_PER_LEVEL, Math.max(1, save.currentMatchByLevel[lvl] || 1));
+  startMatch(lvl, m);
 });
 
 document.getElementById('btn-levels').addEventListener('click', () => {
@@ -269,13 +369,13 @@ document.getElementById('btn-close-levels').addEventListener('click', () => {
 });
 
 document.getElementById('btn-unlock-all').addEventListener('click', () => {
-  save.unlocked = LEVELS.length;
+  save.unlockedLevel = TOTAL_LEVELS;
   writeSave(save);
   renderLevelsGrid();
 });
 
 document.getElementById('btn-restart').addEventListener('click', () => {
-  startLevel(game.currentLevelIdx);
+  startMatch(game.currentLevel, game.currentMatch);
 });
 
 document.getElementById('btn-menu').addEventListener('click', () => {
@@ -303,7 +403,7 @@ ammoButtons.forEach((btn) => {
 });
 
 document.getElementById('btn-res-replay').addEventListener('click', () => {
-  startLevel(game.currentLevelIdx);
+  startMatch(game.currentLevel, game.currentMatch);
 });
 
 document.getElementById('btn-res-levels').addEventListener('click', () => {
@@ -312,7 +412,7 @@ document.getElementById('btn-res-levels').addEventListener('click', () => {
 });
 
 // Expose debug hook for automated QA verification
-window.__castleGame = { game, startLevel, showScreen };
+window.__castleGame = { game, startMatch, showScreen, renderLevelsGrid };
 
 applyLanguage();
 showScreen('title');

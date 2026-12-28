@@ -9,17 +9,19 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- Floating Banner (ONE SHOT / COMBO) -->
+  <!-- Floating Banner (ONE SHOT / NEW EXPLOSIVE / HARD MODE) -->
   <div id="fx-banner" class="fx-banner hidden"></div>
 
   <!-- In-Game HUD -->
   <div id="hud" class="hud hidden">
     <div class="hud-top">
       <div class="hud-stats">
-        <div class="pill level-pill">
+        <div id="level-pill" class="pill level-pill">
           <span id="hud-level-num">1</span>
           <span class="dot">•</span>
-          <span id="hud-level-name">بوابة الواحة</span>
+          <span id="hud-match-num">1/5</span>
+          <span class="dot">•</span>
+          <span id="hud-level-name">بوابة</span>
         </div>
         <div class="pill target-pill" title="الأهداف المتبقية">
           <span class="ico">🏺</span>
@@ -33,7 +35,7 @@
 
       <div class="hud-actions">
         <button id="btn-peek" class="icon-btn" aria-label="Camera angle" title="تغيير زاوية الكاميرا">👁️</button>
-        <button id="btn-restart" class="icon-btn" aria-label="Restart" title="إعادة المرحلة">↻</button>
+        <button id="btn-restart" class="icon-btn" aria-label="Restart" title="إعادة المباراة">↻</button>
         <button id="btn-sound" class="icon-btn" aria-label="Sound" title="الصوت">🔊</button>
         <button id="btn-menu" class="icon-btn" aria-label="Menu" title="القائمة">☰</button>
       </div>
@@ -41,22 +43,32 @@
 
     <div id="aim-hint" class="aim-hint">اسحب للتصويب نحو القلعة • اترك لإطلاق المدفع</div>
 
-    <!-- Bottom Ammo Selector -->
-    <div class="ammo-bar">
+    <!-- Bottom 5-Explosive Selector (Progressively unlocks 1 -> 5 types across levels!) -->
+    <div id="ammo-bar" class="ammo-bar">
       <button class="ammo-btn active" data-ammo="standard">
         <span class="ammo-ico">⚫</span>
         <span class="ammo-label" data-i18n="ammo_iron">حديدية</span>
-        <span class="ammo-count" id="cnt-standard">5</span>
+        <span class="ammo-count" id="cnt-standard">6</span>
       </button>
-      <button class="ammo-btn" data-ammo="bomb">
+      <button class="ammo-btn hidden" data-ammo="bomb">
         <span class="ammo-ico">🔥</span>
-        <span class="ammo-label" data-i18n="ammo_bomb">متفجرة</span>
-        <span class="ammo-count" id="cnt-bomb">1</span>
+        <span class="ammo-label" data-i18n="ammo_bomb">نارية</span>
+        <span class="ammo-count" id="cnt-bomb">0</span>
       </button>
-      <button class="ammo-btn" data-ammo="triple">
+      <button class="ammo-btn hidden" data-ammo="triple">
         <span class="ammo-ico">✨</span>
         <span class="ammo-label" data-i18n="ammo_triple">ثلاثية</span>
         <span class="ammo-count" id="cnt-triple">0</span>
+      </button>
+      <button class="ammo-btn hidden" data-ammo="cluster">
+        <span class="ammo-ico">🟢</span>
+        <span class="ammo-label" data-i18n="ammo_cluster">عنقودية</span>
+        <span class="ammo-count" id="cnt-cluster">0</span>
+      </button>
+      <button class="ammo-btn hidden" data-ammo="mega">
+        <span class="ammo-ico">🟣</span>
+        <span class="ammo-label" data-i18n="ammo_mega">زلزالية</span>
+        <span class="ammo-count" id="cnt-mega">0</span>
       </button>
     </div>
   </div>
@@ -69,23 +81,23 @@
         <img src="./img/hero_icon.jpg" alt="Castle Cannon 3D" class="crest-img" />
       </div>
       <h1 class="game-title" data-i18n="title">مدفع القلاع 3D</h1>
-      <p class="game-sub" data-i18n="subtitle">صوّب بذكاء، فجّر براميل البارود، وهدم الحصون بضربة واحدة!</p>
+      <p class="game-sub" data-i18n="subtitle">50 مستوى × 5 مباريات • 5 أنواع متفجرات تتفتح مع التقدم!</p>
       <div class="title-btns">
         <button id="btn-play" class="btn-primary" data-i18n="play">▶ العب الآن</button>
-        <button id="btn-levels" class="btn-secondary" data-i18n="levels">🏰 المراحل (25)</button>
+        <button id="btn-levels" class="btn-secondary" data-i18n="levels">🏰 المستويات (50)</button>
       </div>
       <div class="total-stars-chip">
         <span>⭐</span>
-        <span id="home-stars">0 / 75</span>
+        <span id="home-stars">0 / 750</span>
       </div>
     </div>
   </div>
 
-  <!-- Level Select Overlay -->
+  <!-- 50-Level Select Overlay -->
   <div id="screen-levels" class="overlay hidden">
     <div class="modal-card levels-modal">
       <div class="modal-header">
-        <h2 data-i18n="select_level">اختر المرحلة</h2>
+        <h2 data-i18n="select_level">اختر المستوى (50)</h2>
         <div class="modal-header-right">
           <button id="btn-unlock-all" class="chip-btn" data-i18n="unlock_all">فتح الكل</button>
           <button id="btn-close-levels" class="icon-btn">✕</button>
@@ -108,9 +120,9 @@
       </div>
       <div class="result-btns">
         <button id="btn-res-replay" class="btn-secondary" data-i18n="replay">↻ إعادة</button>
-        <button id="btn-res-next" class="btn-primary" data-i18n="next">المرحلة التالية ◀</button>
+        <button id="btn-res-next" class="btn-primary" data-i18n="next">التالي ◀</button>
       </div>
-      <button id="btn-res-levels" class="btn-link" data-i18n="all_levels">قائمة المراحل</button>
+      <button id="btn-res-levels" class="btn-link" data-i18n="all_levels">قائمة المستويات</button>
     </div>
   </div>
 

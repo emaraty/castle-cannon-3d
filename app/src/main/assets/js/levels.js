@@ -1,8 +1,38 @@
-// 25 Handcrafted 3D Arabian Castle Demolition Levels across 5 Biomes
-// Every item's `by` is its BOTTOM elevation above the fortress pedestal top (PLATFORM_TOP).
-// Exact centerY is computed automatically in game3d.js -> zero stacking overlap or premature collapse!
+// 50 Levels x 5 Matches = 250 Deterministic 3D Arabian Castle Battles
+// Progressive 5-Explosive Unlock System + Hard Mode & Changing Target Archetypes from Level 25 to 50
 
 export const PLATFORM_TOP = 2.2;
+export const TOTAL_LEVELS = 50;
+export const MATCHES_PER_LEVEL = 5;
+
+export const AMMO_UNLOCK_LEVEL = {
+  standard: 1, // 1. Iron Cannonball (القذيفة الحديدية)
+  bomb: 5,     // 2. Fire Bomb (القذيفة النارية)
+  triple: 12,  // 3. Triple Scatter (الطلقة الثلاثية)
+  cluster: 20, // 4. Cluster Bomblets (القذيفة العنقودية)
+  mega: 28,    // 5. Seismic Mega-Nova (القذيفة الزلزالية)
+};
+
+export const STRUCTURE_TYPES = {
+  gate: { id: 'gate', nameAr: 'بوابة', nameEn: 'Gatehouse' },
+  tower: { id: 'tower', nameAr: 'برج', nameEn: 'Watchtower' },
+  castle: { id: 'castle', nameAr: 'قلعة', nameEn: 'Grand Castle' },
+  fortress: { id: 'fortress', nameAr: 'حصن', nameEn: 'Armored Fortress' },
+  bridge: { id: 'bridge', nameAr: 'جسر حربي', nameEn: 'Siege Bridge' },
+  palace: { id: 'palace', nameAr: 'قصر ملكي', nameEn: 'Royal Palace' },
+  stronghold: { id: 'stronghold', nameAr: 'معقل محصن', nameEn: 'Twin Stronghold' },
+};
+
+const HARD_ROTATION = ['tower', 'castle', 'fortress', 'bridge', 'palace', 'stronghold'];
+const EARLY_ROTATION = ['gate', 'tower', 'bridge', 'castle'];
+
+function seeded(seed) {
+  let s = (seed * 9301 + 49297) % 233280;
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+}
 
 function stone(x, by, z, w, h, d) {
   return { type: 'stone', x, by, z, w, h, d };
@@ -13,7 +43,7 @@ function basalt(x, by, z, w, h, d) {
 function plank(x, by, z, w, h, d) {
   return { type: 'plank', x, by, z, w, h, d };
 }
-function log(x, by, z, r = 0.38, len = 2.6, axis = 'z') {
+function log(x, by, z, r = 0.4, len = 2.6, axis = 'z') {
   return { type: 'log', x, by, z, r, len, axis };
 }
 function jar(x, by, z, color = 'ruby') {
@@ -22,718 +52,483 @@ function jar(x, by, z, color = 'ruby') {
 function barrel(x, by, z) {
   return { type: 'barrel', x, by, z };
 }
-function dome(x, by, z, r = 0.78) {
+function dome(x, by, z, r = 0.72) {
   return { type: 'dome', x, by, z, r };
 }
 
-export const LEVELS = [
-  // ================= BIOME 0: الصحراء الذهبية (Golden Oasis) =================
-  {
-    id: 1,
-    biome: 0,
-    nameAr: 'بوابة الواحة',
-    nameEn: 'Oasis Gate',
-    ammo: { standard: 5, bomb: 1, triple: 0 },
-    platformW: 7.4,
-    platformD: 4.6,
-    pieces: [
-      stone(-1.6, 0, 0, 0.85, 2.0, 0.9),
-      stone(1.6, 0, 0, 0.85, 2.0, 0.9),
-      plank(0, 2.0, 0, 4.4, 0.34, 1.2),
-      jar(0, 0, 0, 'ruby'),
-      jar(-1.3, 2.34, 0, 'amber'),
-      jar(1.3, 2.34, 0, 'ruby'),
-      dome(0, 2.34, 0, 0.72),
-    ],
-  },
-  {
-    id: 2,
-    biome: 0,
-    nameAr: 'برج البارود',
-    nameEn: 'Powder Watch',
-    ammo: { standard: 5, bomb: 1, triple: 0 },
-    platformW: 7.8,
-    platformD: 4.8,
-    pieces: [
-      stone(-2.0, 0, 0, 0.8, 2.2, 0.9),
-      stone(2.0, 0, 0, 0.8, 2.2, 0.9),
-      barrel(0, 0, 0),
-      plank(0, 2.2, 0, 5.2, 0.34, 1.3),
-      stone(-1.4, 2.54, 0, 0.75, 1.6, 0.8),
-      stone(1.4, 2.54, 0, 0.75, 1.6, 0.8),
-      jar(-1.4, 4.14, 0, 'amber'),
-      jar(1.4, 4.14, 0, 'ruby'),
-      jar(0, 2.54, 0, 'emerald'),
-      dome(0, 3.62, 0, 0.65),
-    ],
-  },
-  {
-    id: 3,
-    biome: 0,
-    nameAr: 'أعمدة الرمال',
-    nameEn: 'Sandstone Pillars',
-    ammo: { standard: 6, bomb: 1, triple: 1 },
-    platformW: 8.2,
-    platformD: 4.8,
-    pieces: [
-      stone(-2.6, 0, 0, 0.75, 2.2, 0.9),
-      stone(-0.85, 0, 0, 0.75, 2.2, 0.9),
-      stone(0.85, 0, 0, 0.75, 2.2, 0.9),
-      stone(2.6, 0, 0, 0.75, 2.2, 0.9),
-      plank(-1.72, 2.2, 0, 2.7, 0.32, 1.2),
-      plank(1.72, 2.2, 0, 2.7, 0.32, 1.2),
-      jar(-1.72, 0, 0, 'ruby'),
-      jar(0, 0, 0, 'amber'),
-      jar(1.72, 0, 0, 'ruby'),
-      barrel(-1.72, 2.52, 0),
-      jar(1.72, 2.52, 0, 'emerald'),
-      plank(0, 3.7, 0, 3.6, 0.3, 1.1),
-      dome(0, 4.0, 0, 0.78),
-    ],
-  },
-  {
-    id: 4,
-    biome: 0,
-    nameAr: 'جسر الأرز',
-    nameEn: 'Cedar Log Stack',
-    ammo: { standard: 5, bomb: 1, triple: 1 },
-    platformW: 8.0,
-    platformD: 5.0,
-    pieces: [
-      log(-1.6, 0, 0, 0.42, 2.6, 'z'),
-      log(-0.55, 0, 0, 0.42, 2.6, 'z'),
-      log(0.55, 0, 0, 0.42, 2.6, 'z'),
-      log(1.6, 0, 0, 0.42, 2.6, 'z'),
-      plank(0, 0.84, 0, 4.8, 0.34, 2.4),
-      stone(-1.7, 1.18, 0, 0.8, 2.0, 0.9),
-      stone(1.7, 1.18, 0, 0.8, 2.0, 0.9),
-      barrel(0, 1.18, 0),
-      jar(-0.9, 1.18, 0.65, 'amber'),
-      jar(0.9, 1.18, 0.65, 'ruby'),
-      plank(0, 3.18, 0, 4.6, 0.34, 1.4),
-      jar(-1.2, 3.52, 0, 'ruby'),
-      jar(1.2, 3.52, 0, 'amber'),
-      dome(0, 3.52, 0, 0.75),
-    ],
-  },
-  {
-    id: 5,
-    biome: 0,
-    nameAr: 'قصر الصحراء',
-    nameEn: 'Desert Citadel',
-    ammo: { standard: 6, bomb: 2, triple: 1 },
-    platformW: 8.8,
-    platformD: 5.2,
-    pieces: [
-      stone(-3.0, 0, 0, 0.85, 2.4, 1.0),
-      stone(-1.1, 0, 0, 0.85, 2.4, 1.0),
-      stone(1.1, 0, 0, 0.85, 2.4, 1.0),
-      stone(3.0, 0, 0, 0.85, 2.4, 1.0),
-      barrel(0, 0, 0),
-      jar(-2.05, 0, 0, 'ruby'),
-      jar(2.05, 0, 0, 'ruby'),
-      plank(-2.05, 2.4, 0, 2.9, 0.34, 1.3),
-      plank(2.05, 2.4, 0, 2.9, 0.34, 1.3),
-      plank(0, 2.4, 0, 2.2, 0.34, 1.2),
-      stone(-2.05, 2.74, 0, 0.8, 1.8, 0.85),
-      stone(2.05, 2.74, 0, 0.8, 1.8, 0.85),
-      jar(0, 2.74, 0, 'amber'),
-      jar(-2.05, 4.54, 0, 'emerald'),
-      jar(2.05, 4.54, 0, 'emerald'),
-      plank(0, 4.54, 0, 3.4, 0.3, 1.1),
-      dome(0, 4.84, 0, 0.82),
-    ],
-  },
+function pickColor(rand, biome) {
+  const palettes = [
+    ['ruby', 'amber', 'emerald'],
+    ['ruby', 'amber', 'emerald'],
+    ['sapphire', 'emerald', 'ruby'],
+    ['ruby', 'amber', 'ruby'],
+    ['sapphire', 'amber', 'ruby', 'emerald'],
+  ];
+  const p = palettes[biome % palettes.length];
+  return p[Math.floor(rand() * p.length)];
+}
 
-  // ================= BIOME 1: حصن الخريف (Autumn Citadel) =================
-  {
-    id: 6,
-    biome: 1,
-    nameAr: 'طاولة الخريف',
-    nameEn: 'Autumn Timber Stack',
-    ammo: { standard: 5, bomb: 1, triple: 1 },
-    platformW: 7.8,
-    platformD: 5.0,
-    pieces: [
-      log(-1.4, 0, 0, 0.44, 2.8, 'z'),
-      log(0, 0, 0, 0.44, 2.8, 'z'),
-      log(1.4, 0, 0, 0.44, 2.8, 'z'),
-      plank(0, 0.88, 0, 4.8, 0.34, 2.4),
-      jar(-1.5, 1.22, 0.5, 'ruby'),
-      jar(0, 1.22, 0.5, 'amber'),
-      jar(1.5, 1.22, 0.5, 'ruby'),
-      stone(-1.5, 1.22, -0.55, 0.8, 2.1, 0.8),
-      stone(1.5, 1.22, -0.55, 0.8, 2.1, 0.8),
-      barrel(0, 1.22, -0.55),
-      plank(0, 3.32, -0.55, 4.2, 0.32, 1.2),
-      jar(0, 3.64, -0.55, 'emerald'),
-      dome(-1.3, 3.64, -0.55, 0.62),
-      dome(1.3, 3.64, -0.55, 0.62),
-    ],
-  },
-  {
-    id: 7,
-    biome: 1,
-    nameAr: 'جرار العسل والياقوت',
-    nameEn: 'Elixir Vault',
-    ammo: { standard: 6, bomb: 1, triple: 1 },
-    platformW: 8.2,
-    platformD: 5.0,
-    pieces: [
-      stone(-2.6, 0, 0, 0.85, 2.3, 1.0),
-      stone(0, 0, 0, 0.85, 2.3, 1.0),
-      stone(2.6, 0, 0, 0.85, 2.3, 1.0),
-      jar(-1.3, 0, 0, 'amber'),
-      jar(1.3, 0, 0, 'ruby'),
-      plank(-1.3, 2.3, 0, 3.2, 0.34, 1.3),
-      plank(1.3, 2.3, 0, 3.2, 0.34, 1.3),
-      log(-1.3, 2.64, 0, 0.4, 2.2, 'x'),
-      log(1.3, 2.64, 0, 0.4, 2.2, 'x'),
-      barrel(0, 2.64, 0.55),
-      plank(0, 3.44, 0, 4.4, 0.32, 1.3),
-      jar(-1.2, 3.76, 0, 'ruby'),
-      jar(0, 3.76, 0, 'amber'),
-      jar(1.2, 3.76, 0, 'ruby'),
-    ],
-  },
-  {
-    id: 8,
-    biome: 1,
-    nameAr: 'برجا الخشب',
-    nameEn: 'Twin Timber Towers',
-    ammo: { standard: 6, bomb: 2, triple: 1 },
-    platformW: 8.6,
-    platformD: 5.0,
-    pieces: [
-      // Left tower
-      stone(-2.9, 0, 0, 0.75, 2.2, 0.9),
-      stone(-1.3, 0, 0, 0.75, 2.2, 0.9),
-      jar(-2.1, 0, 0, 'ruby'),
-      plank(-2.1, 2.2, 0, 2.6, 0.32, 1.2),
-      barrel(-2.1, 2.52, 0),
-      stone(-2.9, 2.52, 0, 0.65, 1.7, 0.8),
-      stone(-1.3, 2.52, 0, 0.65, 1.7, 0.8),
-      plank(-2.1, 4.22, 0, 2.5, 0.3, 1.1),
-      jar(-2.1, 4.52, 0, 'amber'),
-      // Right tower
-      stone(1.3, 0, 0, 0.75, 2.2, 0.9),
-      stone(2.9, 0, 0, 0.75, 2.2, 0.9),
-      jar(2.1, 0, 0, 'ruby'),
-      plank(2.1, 2.2, 0, 2.6, 0.32, 1.2),
-      barrel(2.1, 2.52, 0),
-      stone(1.3, 2.52, 0, 0.65, 1.7, 0.8),
-      stone(2.9, 2.52, 0, 0.65, 1.7, 0.8),
-      plank(2.1, 4.22, 0, 2.5, 0.3, 1.1),
-      jar(2.1, 4.52, 0, 'emerald'),
-      // Center domino bridge
-      plank(0, 2.54, 0, 2.2, 0.3, 1.0),
-      jar(0, 2.84, 0, 'amber'),
-    ],
-  },
-  {
-    id: 9,
-    biome: 1,
-    nameAr: 'دومينو الحصن',
-    nameEn: 'Fortress Dominoes',
-    ammo: { standard: 5, bomb: 1, triple: 1 },
-    platformW: 9.0,
-    platformD: 5.0,
-    pieces: [
-      stone(-3.4, 0, 0, 0.65, 3.0, 1.4),
-      stone(-1.7, 0, 0, 0.65, 3.0, 1.4),
-      stone(0, 0, 0, 0.65, 3.0, 1.4),
-      stone(1.7, 0, 0, 0.65, 3.0, 1.4),
-      stone(3.4, 0, 0, 0.65, 3.0, 1.4),
-      jar(-2.55, 0, 0, 'ruby'),
-      jar(-0.85, 0, 0, 'amber'),
-      jar(0.85, 0, 0, 'emerald'),
-      jar(2.55, 0, 0, 'ruby'),
-      jar(-3.4, 3.0, 0, 'amber'),
-      jar(0, 3.0, 0, 'ruby'),
-      jar(3.4, 3.0, 0, 'amber'),
-      barrel(-1.7, 3.0, 0),
-      barrel(1.7, 3.0, 0),
-    ],
-  },
-  {
-    id: 10,
-    biome: 1,
-    nameAr: 'قلعة الخريف الكبرى',
-    nameEn: 'Grand Autumn Keep',
-    ammo: { standard: 6, bomb: 2, triple: 2 },
-    platformW: 9.0,
-    platformD: 5.4,
-    pieces: [
-      log(-2.6, 0, 0.8, 0.42, 2.4, 'x'),
-      log(0, 0, 0.8, 0.42, 2.4, 'x'),
-      log(2.6, 0, 0.8, 0.42, 2.4, 'x'),
-      stone(-3.1, 0, -0.7, 0.85, 2.4, 1.0),
-      stone(-1.0, 0, -0.7, 0.85, 2.4, 1.0),
-      stone(1.0, 0, -0.7, 0.85, 2.4, 1.0),
-      stone(3.1, 0, -0.7, 0.85, 2.4, 1.0),
-      barrel(0, 0, -0.7),
-      jar(-2.05, 0, -0.7, 'ruby'),
-      jar(2.05, 0, -0.7, 'amber'),
-      jar(-1.3, 0.84, 0.8, 'emerald'),
-      jar(1.3, 0.84, 0.8, 'ruby'),
-      plank(-2.05, 2.4, -0.7, 3.0, 0.34, 1.3),
-      plank(2.05, 2.4, -0.7, 3.0, 0.34, 1.3),
-      stone(-1.5, 2.74, -0.7, 0.75, 1.9, 0.9),
-      stone(1.5, 2.74, -0.7, 0.75, 1.9, 0.9),
-      barrel(0, 2.74, -0.7),
-      plank(0, 4.64, -0.7, 4.2, 0.32, 1.2),
-      jar(-1.2, 4.96, -0.7, 'amber'),
-      jar(1.2, 4.96, -0.7, 'ruby'),
-      dome(0, 4.96, -0.7, 0.82),
-    ],
-  },
+export function getUnlockedAmmoTypes(levelNum, unlockAll = false) {
+  if (unlockAll) return ['standard', 'bomb', 'triple', 'cluster', 'mega'];
+  return Object.keys(AMMO_UNLOCK_LEVEL).filter((k) => levelNum >= AMMO_UNLOCK_LEVEL[k]);
+}
 
-  // ================= BIOME 2: القلعة البحرية (Coastal Fortress) =================
-  {
-    id: 11,
-    biome: 2,
-    nameAr: 'منارة الميناء',
-    nameEn: 'Harbor Beacon',
-    ammo: { standard: 5, bomb: 1, triple: 1 },
-    platformW: 7.8,
-    platformD: 4.8,
-    pieces: [
-      stone(-1.3, 0, 0, 0.9, 2.2, 1.0),
-      stone(1.3, 0, 0, 0.9, 2.2, 1.0),
-      jar(0, 0, 0, 'sapphire'),
-      plank(0, 2.2, 0, 3.8, 0.34, 1.3),
-      stone(-1.0, 2.54, 0, 0.8, 2.0, 0.9),
-      stone(1.0, 2.54, 0, 0.8, 2.0, 0.9),
-      barrel(0, 2.54, 0),
-      plank(0, 4.54, 0, 3.2, 0.32, 1.2),
-      jar(-0.9, 4.86, 0, 'sapphire'),
-      jar(0.9, 4.86, 0, 'emerald'),
-      dome(0, 4.86, 0, 0.72),
-    ],
-  },
-  {
-    id: 12,
-    biome: 2,
-    nameAr: 'رصيف البراميل',
-    nameEn: 'Powder Pier',
-    ammo: { standard: 5, bomb: 1, triple: 1 },
-    platformW: 8.6,
-    platformD: 5.0,
-    pieces: [
-      stone(-3.0, 0, 0, 0.8, 2.0, 1.1),
-      stone(-1.0, 0, 0, 0.8, 2.0, 1.1),
-      stone(1.0, 0, 0, 0.8, 2.0, 1.1),
-      stone(3.0, 0, 0, 0.8, 2.0, 1.1),
-      barrel(-2.0, 0, 0),
-      barrel(2.0, 0, 0),
-      jar(0, 0, 0, 'sapphire'),
-      plank(-2.0, 2.0, 0, 3.0, 0.34, 1.3),
-      plank(2.0, 2.0, 0, 3.0, 0.34, 1.3),
-      jar(-2.8, 2.34, 0, 'emerald'),
-      jar(-1.1, 2.34, 0, 'sapphire'),
-      jar(1.1, 2.34, 0, 'sapphire'),
-      jar(2.8, 2.34, 0, 'emerald'),
-      dome(-2.0, 2.34, 0, 0.58),
-      dome(2.0, 2.34, 0, 0.58),
-    ],
-  },
-  {
-    id: 13,
-    biome: 2,
-    nameAr: 'قوس البحر',
-    nameEn: 'Sea Archway',
-    ammo: { standard: 6, bomb: 2, triple: 1 },
-    platformW: 8.6,
-    platformD: 5.2,
-    pieces: [
-      basalt(-2.8, 0, 0, 0.9, 2.6, 1.1),
-      basalt(2.8, 0, 0, 0.9, 2.6, 1.1),
-      stone(-1.1, 0, 0, 0.75, 2.6, 0.9),
-      stone(1.1, 0, 0, 0.75, 2.6, 0.9),
-      jar(-1.95, 0, 0, 'sapphire'),
-      jar(1.95, 0, 0, 'sapphire'),
-      barrel(0, 0, 0),
-      plank(-1.95, 2.6, 0, 2.7, 0.34, 1.3),
-      plank(1.95, 2.6, 0, 2.7, 0.34, 1.3),
-      plank(0, 2.94, 0, 3.4, 0.34, 1.2),
-      jar(-1.8, 2.94, 0, 'emerald'),
-      jar(1.8, 2.94, 0, 'emerald'),
-      jar(0, 3.28, 0, 'ruby'),
-      dome(0, 4.35, 0, 0.76),
-    ],
-  },
-  {
-    id: 14,
-    biome: 2,
-    nameAr: 'سفينة القلعة',
-    nameEn: 'Armada Keep',
-    ammo: { standard: 6, bomb: 2, triple: 2 },
-    platformW: 9.0,
-    platformD: 5.2,
-    pieces: [
-      log(-2.4, 0, 0, 0.44, 3.0, 'z'),
-      log(-0.8, 0, 0, 0.44, 3.0, 'z'),
-      log(0.8, 0, 0, 0.44, 3.0, 'z'),
-      log(2.4, 0, 0, 0.44, 3.0, 'z'),
-      plank(0, 0.88, 0, 6.4, 0.36, 2.6),
-      stone(-2.4, 1.24, 0, 0.8, 2.2, 1.0),
-      stone(0, 1.24, 0, 0.8, 2.2, 1.0),
-      stone(2.4, 1.24, 0, 0.8, 2.2, 1.0),
-      jar(-1.2, 1.24, 0.5, 'sapphire'),
-      jar(1.2, 1.24, 0.5, 'emerald'),
-      barrel(-1.2, 1.24, -0.55),
-      barrel(1.2, 1.24, -0.55),
-      plank(-1.2, 3.44, 0, 3.2, 0.34, 1.3),
-      plank(1.2, 3.44, 0, 3.2, 0.34, 1.3),
-      jar(-2.0, 3.78, 0, 'ruby'),
-      jar(0, 3.78, 0, 'sapphire'),
-      jar(2.0, 3.78, 0, 'ruby'),
-    ],
-  },
-  {
-    id: 15,
-    biome: 2,
-    nameAr: 'حصن الأسطول',
-    nameEn: 'Admiral Fortress',
-    ammo: { standard: 6, bomb: 2, triple: 2 },
-    platformW: 9.2,
-    platformD: 5.4,
-    pieces: [
-      basalt(-3.2, 0, -0.6, 0.9, 2.5, 1.0),
-      basalt(-1.1, 0, -0.6, 0.9, 2.5, 1.0),
-      basalt(1.1, 0, -0.6, 0.9, 2.5, 1.0),
-      basalt(3.2, 0, -0.6, 0.9, 2.5, 1.0),
-      jar(-2.15, 0, -0.6, 'sapphire'),
-      barrel(0, 0, -0.6),
-      jar(2.15, 0, -0.6, 'sapphire'),
-      stone(-2.0, 0, 1.0, 0.8, 1.6, 0.8),
-      stone(2.0, 0, 1.0, 0.8, 1.6, 0.8),
-      jar(-2.0, 1.6, 1.0, 'emerald'),
-      jar(2.0, 1.6, 1.0, 'emerald'),
-      plank(-2.15, 2.5, -0.6, 3.1, 0.34, 1.3),
-      plank(2.15, 2.5, -0.6, 3.1, 0.34, 1.3),
-      stone(-1.5, 2.84, -0.6, 0.8, 2.0, 0.9),
-      stone(1.5, 2.84, -0.6, 0.8, 2.0, 0.9),
-      jar(0, 2.84, -0.6, 'ruby'),
-      plank(0, 4.84, -0.6, 4.2, 0.34, 1.2),
-      jar(-1.2, 5.18, -0.6, 'sapphire'),
-      jar(1.2, 5.18, -0.6, 'sapphire'),
-      dome(0, 5.18, -0.6, 0.84),
-    ],
-  },
+export function getNewlyUnlockedAmmo(levelNum) {
+  for (const [k, req] of Object.entries(AMMO_UNLOCK_LEVEL)) {
+    if (req === levelNum && req > 1) return k;
+  }
+  return null;
+}
 
-  // ================= BIOME 3: قلعة الغروب (Crimson Keep) =================
-  {
-    id: 16,
-    biome: 3,
-    nameAr: 'بوابة اللهب',
-    nameEn: 'Ember Gate',
-    ammo: { standard: 5, bomb: 2, triple: 1 },
-    platformW: 8.4,
-    platformD: 5.0,
-    pieces: [
-      basalt(-2.4, 0, 0, 0.9, 2.5, 1.0),
-      basalt(2.4, 0, 0, 0.9, 2.5, 1.0),
-      barrel(-1.0, 0, 0),
-      barrel(1.0, 0, 0),
-      plank(0, 2.5, 0, 6.0, 0.36, 1.4),
-      basalt(-1.8, 2.86, 0, 0.8, 1.9, 0.9),
-      basalt(1.8, 2.86, 0, 0.8, 1.9, 0.9),
-      jar(-0.7, 2.86, 0, 'ruby'),
-      jar(0.7, 2.86, 0, 'amber'),
-      plank(0, 4.76, 0, 4.8, 0.32, 1.2),
-      jar(-1.2, 5.08, 0, 'ruby'),
-      jar(1.2, 5.08, 0, 'ruby'),
-      dome(0, 5.08, 0, 0.78),
-    ],
-  },
-  {
-    id: 17,
-    biome: 3,
-    nameAr: 'سلسلة الانفجار',
-    nameEn: 'Chain Reaction',
-    ammo: { standard: 4, bomb: 2, triple: 1 },
-    platformW: 9.0,
-    platformD: 5.2,
-    pieces: [
-      stone(-3.2, 0, 0, 0.8, 2.0, 1.0),
-      stone(-1.6, 0, 0, 0.8, 2.0, 1.0),
-      stone(0, 0, 0, 0.8, 2.0, 1.0),
-      stone(1.6, 0, 0, 0.8, 2.0, 1.0),
-      stone(3.2, 0, 0, 0.8, 2.0, 1.0),
-      barrel(-2.4, 0, 0),
-      barrel(-0.8, 0, 0),
-      barrel(0.8, 0, 0),
-      barrel(2.4, 0, 0),
-      plank(-2.4, 2.0, 0, 2.4, 0.32, 1.3),
-      plank(0, 2.0, 0, 2.4, 0.32, 1.3),
-      plank(2.4, 2.0, 0, 2.4, 0.32, 1.3),
-      jar(-3.0, 2.32, 0, 'ruby'),
-      jar(-1.6, 2.32, 0, 'amber'),
-      jar(0, 2.32, 0, 'ruby'),
-      jar(1.6, 2.32, 0, 'amber'),
-      jar(3.0, 2.32, 0, 'ruby'),
-    ],
-  },
-  {
-    id: 18,
-    biome: 3,
-    nameAr: 'قلعة البازلت',
-    nameEn: 'Basalt Bastion',
-    ammo: { standard: 6, bomb: 2, triple: 2 },
-    platformW: 8.8,
-    platformD: 5.4,
-    pieces: [
-      basalt(-2.8, 0, 0.7, 0.9, 2.2, 0.9),
-      basalt(0, 0, 0.7, 0.9, 2.2, 0.9),
-      basalt(2.8, 0, 0.7, 0.9, 2.2, 0.9),
-      basalt(-2.8, 0, -0.8, 0.9, 2.6, 0.9),
-      basalt(2.8, 0, -0.8, 0.9, 2.6, 0.9),
-      jar(-1.4, 0, 0.7, 'amber'),
-      jar(1.4, 0, 0.7, 'amber'),
-      barrel(0, 0, -0.8),
-      jar(-1.4, 0, -0.8, 'ruby'),
-      jar(1.4, 0, -0.8, 'ruby'),
-      plank(-1.4, 2.2, 0.7, 3.6, 0.34, 1.1),
-      plank(1.4, 2.2, 0.7, 3.6, 0.34, 1.1),
-      plank(0, 2.6, -0.8, 6.6, 0.36, 1.3),
-      jar(-1.8, 2.96, -0.8, 'ruby'),
-      jar(0, 2.96, -0.8, 'amber'),
-      jar(1.8, 2.96, -0.8, 'ruby'),
-      dome(0, 4.05, -0.8, 0.8),
-    ],
-  },
-  {
-    id: 19,
-    biome: 3,
-    nameAr: 'هرم النار',
-    nameEn: 'Pyre Pyramid',
-    ammo: { standard: 6, bomb: 2, triple: 2 },
-    platformW: 9.2,
-    platformD: 5.2,
-    pieces: [
-      // Level 1 (4 pillars)
-      basalt(-3.3, 0, 0, 0.85, 2.0, 1.1),
-      basalt(-1.1, 0, 0, 0.85, 2.0, 1.1),
-      basalt(1.1, 0, 0, 0.85, 2.0, 1.1),
-      basalt(3.3, 0, 0, 0.85, 2.0, 1.1),
-      jar(-2.2, 0, 0, 'amber'),
-      barrel(0, 0, 0),
-      jar(2.2, 0, 0, 'amber'),
-      plank(-2.2, 2.0, 0, 3.0, 0.34, 1.3),
-      plank(0, 2.0, 0, 2.2, 0.34, 1.3),
-      plank(2.2, 2.0, 0, 3.0, 0.34, 1.3),
-      // Level 2 (3 pillars)
-      stone(-2.1, 2.34, 0, 0.8, 1.9, 1.0),
-      stone(0, 2.34, 0, 0.8, 1.9, 1.0),
-      stone(2.1, 2.34, 0, 0.8, 1.9, 1.0),
-      jar(-1.05, 2.34, 0, 'ruby'),
-      jar(1.05, 2.34, 0, 'ruby'),
-      plank(0, 4.24, 0, 5.2, 0.32, 1.2),
-      // Level 3
-      barrel(-1.2, 4.56, 0),
-      barrel(1.2, 4.56, 0),
-      jar(0, 4.56, 0, 'ruby'),
-      dome(0, 5.65, 0, 0.78),
-    ],
-  },
-  {
-    id: 20,
-    biome: 3,
-    nameAr: 'معقل البركان',
-    nameEn: 'Volcano Stronghold',
-    ammo: { standard: 6, bomb: 3, triple: 2 },
-    platformW: 9.4,
-    platformD: 5.6,
-    pieces: [
-      basalt(-3.4, 0, -0.7, 0.9, 2.4, 1.0),
-      basalt(-1.2, 0, -0.7, 0.9, 2.4, 1.0),
-      basalt(1.2, 0, -0.7, 0.9, 2.4, 1.0),
-      basalt(3.4, 0, -0.7, 0.9, 2.4, 1.0),
-      barrel(-2.3, 0, -0.7),
-      jar(0, 0, -0.7, 'ruby'),
-      barrel(2.3, 0, -0.7),
-      log(-1.6, 0, 1.0, 0.42, 2.6, 'x'),
-      log(1.6, 0, 1.0, 0.42, 2.6, 'x'),
-      jar(-1.6, 0.84, 1.0, 'amber'),
-      jar(1.6, 0.84, 1.0, 'amber'),
-      plank(-2.3, 2.4, -0.7, 3.2, 0.34, 1.3),
-      plank(2.3, 2.4, -0.7, 3.2, 0.34, 1.3),
-      basalt(-1.6, 2.74, -0.7, 0.8, 2.1, 0.9),
-      basalt(1.6, 2.74, -0.7, 0.8, 2.1, 0.9),
-      barrel(0, 2.74, -0.7),
-      jar(-2.9, 2.74, -0.7, 'ruby'),
-      jar(2.9, 2.74, -0.7, 'ruby'),
-      plank(0, 4.84, -0.7, 4.4, 0.34, 1.2),
-      jar(-1.1, 5.18, -0.7, 'amber'),
-      jar(1.1, 5.18, -0.7, 'amber'),
-      dome(0, 5.18, -0.7, 0.85),
-    ],
-  },
+export function getLevelMeta(levelNum) {
+  const lvl = Math.max(1, Math.min(TOTAL_LEVELS, levelNum));
+  const hardMode = lvl >= 25;
+  // Cycle through the 5 biomes every 5 levels (1-5, 6-10, 11-15, 16-20, 21-25, then elite cycle 26-50)
+  const biome = Math.floor((lvl - 1) / 5) % 5;
 
-  // ================= BIOME 4: حصن الليل الملكي (Arabian Nights) =================
-  {
-    id: 21,
-    biome: 4,
-    nameAr: 'بوابة الهلال',
-    nameEn: 'Crescent Gate',
-    ammo: { standard: 6, bomb: 2, triple: 1 },
-    platformW: 8.6,
-    platformD: 5.0,
-    pieces: [
-      basalt(-2.6, 0, 0, 0.9, 2.5, 1.0),
-      basalt(0, 0, 0, 0.9, 2.5, 1.0),
-      basalt(2.6, 0, 0, 0.9, 2.5, 1.0),
-      jar(-1.3, 0, 0, 'sapphire'),
-      jar(1.3, 0, 0, 'emerald'),
-      plank(-1.3, 2.5, 0, 3.3, 0.34, 1.3),
-      plank(1.3, 2.5, 0, 3.3, 0.34, 1.3),
-      stone(-1.8, 2.84, 0, 0.75, 2.0, 0.9),
-      stone(1.8, 2.84, 0, 0.75, 2.0, 0.9),
-      barrel(0, 2.84, 0),
-      plank(0, 4.84, 0, 4.6, 0.34, 1.2),
-      jar(-1.2, 5.18, 0, 'amber'),
-      jar(0, 5.18, 0, 'ruby'),
-      jar(1.2, 5.18, 0, 'amber'),
-    ],
-  },
-  {
-    id: 22,
-    biome: 4,
-    nameAr: 'قبة الفوانيس',
-    nameEn: 'Lantern Dome',
-    ammo: { standard: 6, bomb: 2, triple: 2 },
-    platformW: 8.8,
-    platformD: 5.2,
-    pieces: [
-      log(-2.0, 0, 0, 0.44, 3.0, 'z'),
-      log(0, 0, 0, 0.44, 3.0, 'z'),
-      log(2.0, 0, 0, 0.44, 3.0, 'z'),
-      plank(0, 0.88, 0, 5.8, 0.36, 2.6),
-      basalt(-2.2, 1.24, 0, 0.85, 2.3, 1.0),
-      basalt(2.2, 1.24, 0, 0.85, 2.3, 1.0),
-      barrel(-0.9, 1.24, 0),
-      barrel(0.9, 1.24, 0),
-      jar(0, 1.24, 0.75, 'amber'),
-      plank(0, 3.54, 0, 5.6, 0.34, 1.4),
-      stone(-1.6, 3.88, 0, 0.75, 1.8, 0.9),
-      stone(1.6, 3.88, 0, 0.75, 1.8, 0.9),
-      jar(-1.6, 5.68, 0, 'sapphire'),
-      jar(1.6, 5.68, 0, 'sapphire'),
-      jar(0, 3.88, 0, 'ruby'),
-      dome(0, 5.0, 0, 0.8),
-    ],
-  },
-  {
-    id: 23,
-    biome: 4,
-    nameAr: 'ثلاثة أبراج',
-    nameEn: 'Three Night Towers',
-    ammo: { standard: 6, bomb: 2, triple: 2 },
-    platformW: 9.4,
-    platformD: 5.2,
-    pieces: [
-      // Left tower
-      basalt(-3.4, 0, 0, 0.85, 2.4, 1.0),
-      jar(-3.4, 2.4, 0, 'sapphire'),
-      // Mid-left
-      stone(-1.7, 0, 0, 0.8, 3.0, 1.0),
-      barrel(-1.7, 3.0, 0),
-      // Center
-      basalt(0, 0, 0, 0.95, 2.4, 1.1),
-      jar(0, 2.4, 0, 'amber'),
-      // Mid-right
-      stone(1.7, 0, 0, 0.8, 3.0, 1.0),
-      barrel(1.7, 3.0, 0),
-      // Right tower
-      basalt(3.4, 0, 0, 0.85, 2.4, 1.0),
-      jar(3.4, 2.4, 0, 'sapphire'),
-      // Ground jars between
-      jar(-2.55, 0, 0.4, 'ruby'),
-      jar(-0.85, 0, 0.4, 'emerald'),
-      jar(0.85, 0, 0.4, 'emerald'),
-      jar(2.55, 0, 0.4, 'ruby'),
-    ],
-  },
-  {
-    id: 24,
-    biome: 4,
-    nameAr: 'قصر السلاطين',
-    nameEn: 'Sultan Palace',
-    ammo: { standard: 7, bomb: 3, triple: 2 },
-    platformW: 9.4,
-    platformD: 5.6,
-    pieces: [
-      basalt(-3.4, 0, -0.6, 0.9, 2.4, 1.0),
-      basalt(-1.2, 0, -0.6, 0.9, 2.4, 1.0),
-      basalt(1.2, 0, -0.6, 0.9, 2.4, 1.0),
-      basalt(3.4, 0, -0.6, 0.9, 2.4, 1.0),
-      jar(-2.3, 0, -0.6, 'ruby'),
-      barrel(0, 0, -0.6),
-      jar(2.3, 0, -0.6, 'ruby'),
-      // Front defense pillars
-      stone(-2.4, 0, 1.0, 0.8, 1.9, 0.8),
-      stone(0, 0, 1.0, 0.8, 1.9, 0.8),
-      stone(2.4, 0, 1.0, 0.8, 1.9, 0.8),
-      jar(-1.2, 0, 1.0, 'amber'),
-      jar(1.2, 0, 1.0, 'amber'),
-      plank(-2.3, 2.4, -0.6, 3.2, 0.34, 1.3),
-      plank(2.3, 2.4, -0.6, 3.2, 0.34, 1.3),
-      stone(-2.2, 2.74, -0.6, 0.8, 2.0, 0.9),
-      stone(0, 2.74, -0.6, 0.8, 2.0, 0.9),
-      stone(2.2, 2.74, -0.6, 0.8, 2.0, 0.9),
-      barrel(-1.1, 2.74, -0.6),
-      barrel(1.1, 2.74, -0.6),
-      plank(0, 4.74, -0.6, 5.4, 0.34, 1.3),
-      jar(-1.8, 5.08, -0.6, 'sapphire'),
-      jar(0, 5.08, -0.6, 'emerald'),
-      jar(1.8, 5.08, -0.6, 'sapphire'),
-      dome(-1.8, 6.14, -0.6, 0.58),
-      dome(1.8, 6.14, -0.6, 0.58),
-    ],
-  },
-  {
-    id: 25,
-    biome: 4,
-    nameAr: 'القلعة الملكية العظمى',
-    nameEn: 'Grand Royal Citadel',
-    ammo: { standard: 7, bomb: 3, triple: 3 },
-    platformW: 9.8,
-    platformD: 5.8,
-    pieces: [
-      // Massive base
-      basalt(-3.6, 0, -0.7, 0.95, 2.5, 1.1),
-      basalt(-1.2, 0, -0.7, 0.95, 2.5, 1.1),
-      basalt(1.2, 0, -0.7, 0.95, 2.5, 1.1),
-      basalt(3.6, 0, -0.7, 0.95, 2.5, 1.1),
-      barrel(-2.4, 0, -0.7),
-      jar(0, 0, -0.7, 'ruby'),
-      barrel(2.4, 0, -0.7),
-      // Front logs & treasure jars
-      log(-2.2, 0, 1.1, 0.42, 2.6, 'x'),
-      log(2.2, 0, 1.1, 0.42, 2.6, 'x'),
-      jar(-2.2, 0.84, 1.1, 'amber'),
-      jar(0, 0, 1.1, 'emerald'),
-      jar(2.2, 0.84, 1.1, 'amber'),
-      // Mid deck
-      plank(-2.4, 2.5, -0.7, 3.4, 0.36, 1.4),
-      plank(0, 2.5, -0.7, 2.4, 0.36, 1.4),
-      plank(2.4, 2.5, -0.7, 3.4, 0.36, 1.4),
-      // Second story
-      stone(-2.6, 2.86, -0.7, 0.8, 2.1, 0.95),
-      stone(-0.9, 2.86, -0.7, 0.8, 2.1, 0.95),
-      stone(0.9, 2.86, -0.7, 0.8, 2.1, 0.95),
-      stone(2.6, 2.86, -0.7, 0.8, 2.1, 0.95),
-      jar(-1.75, 2.86, -0.7, 'sapphire'),
-      barrel(0, 2.86, -0.7),
-      jar(1.75, 2.86, -0.7, 'sapphire'),
-      // Top deck
-      plank(0, 4.96, -0.7, 6.2, 0.36, 1.3),
-      jar(-2.2, 5.32, -0.7, 'ruby'),
-      jar(-0.9, 5.32, -0.7, 'amber'),
-      jar(0.9, 5.32, -0.7, 'amber'),
-      jar(2.2, 5.32, -0.7, 'ruby'),
-      dome(0, 5.32, -0.7, 0.92),
-    ],
-  },
-];
+  // From Level 25+, EVERY level changes target archetype (tower -> castle -> fortress -> bridge -> palace -> stronghold)
+  const structKey = hardMode
+    ? HARD_ROTATION[(lvl - 25) % HARD_ROTATION.length]
+    : EARLY_ROTATION[Math.floor((lvl - 1) / 2) % EARLY_ROTATION.length];
+  const struct = STRUCTURE_TYPES[structKey];
+
+  return {
+    level: lvl,
+    biome,
+    hardMode,
+    structureType: struct,
+    nameAr: `${struct.nameAr} ${lvl}`,
+    nameEn: `${struct.nameEn} ${lvl}`,
+    newlyUnlockedAmmo: getNewlyUnlockedAmmo(lvl),
+  };
+}
+
+function computeAmmoBudget(lvl, matchNum, hardMode) {
+  // Levels 1-4: strictly 1 explosive type (Iron Cannonball only!)
+  // Level 5+: Fire Bomb unlocks
+  // Level 12+: Triple Scatter unlocks
+  // Level 20+: Cluster Bomblets unlock
+  // Level 28+: Seismic Mega-Nova unlocks
+  const ammo = {
+    standard: hardMode ? 4 + (matchNum >= 4 ? 1 : 0) : 5 + (lvl <= 4 ? 1 : 0),
+    bomb: lvl >= AMMO_UNLOCK_LEVEL.bomb ? (hardMode ? 2 : 1 + (matchNum >= 4 ? 1 : 0)) : 0,
+    triple: lvl >= AMMO_UNLOCK_LEVEL.triple ? (hardMode ? 2 : 1) : 0,
+    cluster: lvl >= AMMO_UNLOCK_LEVEL.cluster ? (hardMode ? 2 : 1) : 0,
+    mega: lvl >= AMMO_UNLOCK_LEVEL.mega ? (matchNum >= 3 ? 2 : 1) : 0,
+  };
+
+  // Extra slight pressure on final elite levels 40-50
+  if (lvl >= 40 && matchNum <= 3) {
+    ammo.standard = Math.max(3, ammo.standard - 1);
+  }
+  return ammo;
+}
+
+// ---------- MATHEMATICALLY STACKED 3D ARCHITECTURAL BUILDERS ----------
+
+function buildGate(lvl, match, biome, rand, hard) {
+  const pieces = [];
+  const matFn = hard ? basalt : stone;
+  const span = 1.65 + (match % 3) * 0.25;
+  const h1 = 2.0 + (match % 2) * 0.3;
+
+  // Optional rolling log foundation on matches 3 & 5
+  let y0 = 0;
+  if (match === 3 || match === 5) {
+    for (let lx = -1.6; lx <= 1.61; lx += 1.06) {
+      pieces.push(log(lx, 0, 0, 0.4, 2.5, 'z'));
+    }
+    pieces.push(plank(0, 0.8, 0, 4.8, 0.32, 2.2));
+    y0 = 1.12;
+  }
+
+  pieces.push(matFn(-span, y0, 0, 0.82, h1, 0.92));
+  pieces.push(matFn(span, y0, 0, 0.82, h1, 0.92));
+
+  if (match >= 2) {
+    pieces.push(barrel(0, y0, 0));
+    pieces.push(jar(-span * 0.48, y0, 0.55, pickColor(rand, biome)));
+    pieces.push(jar(span * 0.48, y0, 0.55, pickColor(rand, biome)));
+  } else {
+    pieces.push(jar(0, y0, 0, pickColor(rand, biome)));
+  }
+
+  const deckY = y0 + h1;
+  pieces.push(plank(0, deckY, 0, span * 2 + 1.3, 0.34, 1.3));
+  const y1 = deckY + 0.34;
+
+  pieces.push(jar(-span * 0.72, y1, 0, pickColor(rand, biome)));
+  pieces.push(jar(span * 0.72, y1, 0, pickColor(rand, biome)));
+
+  if (match >= 4 || lvl >= 6) {
+    pieces.push(stone(-0.95, y1, 0, 0.7, 1.65, 0.82));
+    pieces.push(stone(0.95, y1, 0, 0.7, 1.65, 0.82));
+    pieces.push(jar(0, y1, 0, pickColor(rand, biome)));
+    pieces.push(plank(0, y1 + 1.65, 0, 2.9, 0.3, 1.1));
+    pieces.push(dome(0, y1 + 1.95, 0, 0.72));
+  } else {
+    pieces.push(dome(0, y1, 0, 0.74));
+  }
+
+  return { platformW: 8.2, platformD: 4.8, pieces };
+}
+
+function buildTower(lvl, match, biome, rand, hard) {
+  // Tall Multi-Tier Watchtower (برج)
+  const pieces = [];
+  const baseMat = hard ? basalt : stone;
+  const tiers = hard ? (match >= 4 ? 4 : 3) : match >= 3 ? 3 : 2;
+  const baseHalf = hard ? 1.8 : 1.55;
+
+  let y = 0;
+  for (let t = 0; t < tiers; t++) {
+    const shrink = t * 0.22;
+    const xOff = Math.max(0.95, baseHalf - shrink);
+    const h = 1.95 - t * 0.14;
+    const pMat = t === 0 ? baseMat : stone;
+
+    pieces.push(pMat(-xOff, y, 0, 0.82, h, 0.95));
+    pieces.push(pMat(xOff, y, 0, 0.82, h, 0.95));
+
+    if (t === 0 && hard) {
+      // Front armored guard stones in hard mode
+      pieces.push(basalt(-0.9, 0, 1.15, 0.72, 1.55, 0.65));
+      pieces.push(basalt(0.9, 0, 1.15, 0.72, 1.55, 0.65));
+    }
+
+    if ((t + match) % 2 === 1) {
+      pieces.push(barrel(0, y, 0));
+      if (xOff > 1.25) {
+        pieces.push(jar(-xOff * 0.48, y, 0.45, pickColor(rand, biome)));
+        pieces.push(jar(xOff * 0.48, y, 0.45, pickColor(rand, biome)));
+      }
+    } else {
+      pieces.push(jar(0, y, 0, pickColor(rand, biome)));
+      if (hard && xOff > 1.2) {
+        pieces.push(jar(-xOff * 0.52, y, 0, pickColor(rand, biome)));
+        pieces.push(jar(xOff * 0.52, y, 0, pickColor(rand, biome)));
+      }
+    }
+
+    pieces.push(plank(0, y + h, 0, xOff * 2 + 1.25, 0.32, 1.3));
+    y += h + 0.32;
+  }
+
+  // Crown jars + Royal Arabian Dome
+  pieces.push(jar(-1.05, y, 0, pickColor(rand, biome)));
+  pieces.push(jar(1.05, y, 0, pickColor(rand, biome)));
+  pieces.push(dome(0, y, 0, 0.72));
+
+  // Flanking side target jars on pedestal in hard mode
+  if (hard) {
+    pieces.push(stone(-3.1, 0, 0, 0.8, 1.6, 0.85));
+    pieces.push(jar(-3.1, 1.6, 0, pickColor(rand, biome)));
+    pieces.push(stone(3.1, 0, 0, 0.8, 1.6, 0.85));
+    pieces.push(jar(3.1, 1.6, 0, pickColor(rand, biome)));
+  }
+
+  return { platformW: hard ? 8.8 : 7.8, platformD: 5.0, pieces };
+}
+
+function buildCastle(lvl, match, biome, rand, hard) {
+  // Wide Twin-Wing Grand Castle (قلعة)
+  const pieces = [];
+  const pMat = hard ? basalt : stone;
+  const h1 = 2.25;
+
+  // 4-pillar base row
+  const xs = [-3.1, -1.15, 1.15, 3.1];
+  for (const x of xs) {
+    pieces.push(pMat(x, 0, -0.35, 0.85, h1, 1.0));
+  }
+
+  // Ground targets & barrels inside the 3 archways
+  pieces.push(jar(-2.12, 0, -0.35, pickColor(rand, biome)));
+  pieces.push(match % 2 === 0 ? barrel(0, 0, -0.35) : jar(0, 0, -0.35, pickColor(rand, biome)));
+  pieces.push(jar(2.12, 0, -0.35, pickColor(rand, biome)));
+
+  // Second level decks
+  pieces.push(plank(-2.12, h1, -0.35, 2.95, 0.34, 1.3));
+  pieces.push(plank(0, h1, -0.35, 2.25, 0.34, 1.3));
+  pieces.push(plank(2.12, h1, -0.35, 2.95, 0.34, 1.3));
+
+  const y1 = h1 + 0.34;
+  const h2 = 1.85;
+  pieces.push(stone(-2.6, y1, -0.35, 0.78, h2, 0.9));
+  pieces.push(stone(-0.9, y1, -0.35, 0.78, h2, 0.9));
+  pieces.push(stone(0.9, y1, -0.35, 0.78, h2, 0.9));
+  pieces.push(stone(2.6, y1, -0.35, 0.78, h2, 0.9));
+
+  pieces.push(barrel(-1.75, y1, -0.35));
+  pieces.push(jar(0, y1, -0.35, pickColor(rand, biome)));
+  pieces.push(barrel(1.75, y1, -0.35));
+
+  // Upper Battlements
+  const y2 = y1 + h2;
+  pieces.push(plank(-1.75, y2, -0.35, 2.65, 0.32, 1.2));
+  pieces.push(plank(1.75, y2, -0.35, 2.65, 0.32, 1.2));
+
+  const y3 = y2 + 0.32;
+  pieces.push(jar(-2.2, y3, -0.35, pickColor(rand, biome)));
+  pieces.push(jar(2.2, y3, -0.35, pickColor(rand, biome)));
+  pieces.push(dome(-1.25, y3, -0.35, 0.62));
+  pieces.push(dome(1.25, y3, -0.35, 0.62));
+
+  // Hard Mode: Front Courtyard Defense Wall + Extra Targets
+  if (hard) {
+    pieces.push(basalt(-2.2, 0, 1.15, 1.25, 1.45, 0.7));
+    pieces.push(basalt(2.2, 0, 1.15, 1.25, 1.45, 0.7));
+    pieces.push(jar(-2.2, 1.45, 1.15, pickColor(rand, biome)));
+    pieces.push(jar(2.2, 1.45, 1.15, pickColor(rand, biome)));
+    if (match >= 3) {
+      pieces.push(jar(0, 0, 1.15, pickColor(rand, biome)));
+    }
+  }
+
+  return { platformW: 9.2, platformD: 5.4, pieces };
+}
+
+function buildFortress(lvl, match, biome, rand, hard) {
+  // Heavy Armored Basalt Fortress with Front Shields & Inner Vault (حصن)
+  const pieces = [];
+
+  // Rear heavy bastion wall
+  const rx = [-3.2, -1.1, 1.1, 3.2];
+  for (const x of rx) {
+    pieces.push(basalt(x, 0, -0.85, 0.92, 2.45, 1.05));
+  }
+  pieces.push(jar(-2.15, 0, -0.85, pickColor(rand, biome)));
+  pieces.push(barrel(0, 0, -0.85));
+  pieces.push(jar(2.15, 0, -0.85, pickColor(rand, biome)));
+
+  // Front armored shield row (forces high-arc Cluster/Bomb or heavy breach shots!)
+  pieces.push(basalt(-2.6, 0, 0.95, 1.15, 1.95, 0.8));
+  pieces.push(basalt(0, 0, 0.95, 1.15, 1.95, 0.8));
+  pieces.push(basalt(2.6, 0, 0.95, 1.15, 1.95, 0.8));
+  pieces.push(jar(-1.3, 0, 0.95, pickColor(rand, biome)));
+  pieces.push(jar(1.3, 0, 0.95, pickColor(rand, biome)));
+
+  // Front parapet plank & jars
+  if (match >= 2) {
+    pieces.push(plank(-1.3, 1.95, 0.95, 3.6, 0.32, 1.0));
+    pieces.push(plank(1.3, 1.95, 0.95, 3.6, 0.32, 1.0));
+    pieces.push(jar(-2.4, 2.27, 0.95, pickColor(rand, biome)));
+    pieces.push(jar(2.4, 2.27, 0.95, pickColor(rand, biome)));
+  }
+
+  // Rear Upper Citadel Deck
+  pieces.push(plank(-2.15, 2.45, -0.85, 3.1, 0.36, 1.35));
+  pieces.push(plank(2.15, 2.45, -0.85, 3.1, 0.36, 1.35));
+
+  const y1 = 2.81;
+  pieces.push(basalt(-1.8, y1, -0.85, 0.85, 2.0, 0.95));
+  pieces.push(basalt(1.8, y1, -0.85, 0.85, 2.0, 0.95));
+  pieces.push(barrel(-0.6, y1, -0.85));
+  pieces.push(barrel(0.6, y1, -0.85));
+  pieces.push(jar(-3.0, y1, -0.85, pickColor(rand, biome)));
+  pieces.push(jar(3.0, y1, -0.85, pickColor(rand, biome)));
+
+  pieces.push(plank(0, y1 + 2.0, -0.85, 4.6, 0.34, 1.25));
+  const y2 = y1 + 2.34;
+  pieces.push(jar(-1.3, y2, -0.85, pickColor(rand, biome)));
+  pieces.push(jar(1.3, y2, -0.85, pickColor(rand, biome)));
+  pieces.push(dome(0, y2, -0.85, 0.8));
+
+  return { platformW: 9.4, platformD: 5.6, pieces };
+}
+
+function buildBridge(lvl, match, biome, rand, hard) {
+  // Elevated Log & Timber Siege Bridge / Domino Viaduct (جسر حربي)
+  const pieces = [];
+  const pMat = hard ? basalt : stone;
+
+  // Rolling cedar log rollers underneath!
+  const logXs = [-2.5, -0.85, 0.85, 2.5];
+  for (const lx of logXs) {
+    pieces.push(log(lx, 0, 0, 0.44, 3.0, 'z'));
+  }
+
+  // Main Bridge Deck on top of rolling logs
+  pieces.push(plank(0, 0.88, 0, 6.8, 0.36, 2.6));
+  const y0 = 1.24;
+
+  // Arched Bridge Piers
+  pieces.push(pMat(-2.7, y0, 0, 0.8, 2.1, 1.0));
+  pieces.push(pMat(-0.9, y0, 0, 0.8, 2.1, 1.0));
+  pieces.push(pMat(0.9, y0, 0, 0.8, 2.1, 1.0));
+  pieces.push(pMat(2.7, y0, 0, 0.8, 2.1, 1.0));
+
+  pieces.push(jar(-1.8, y0, 0.55, pickColor(rand, biome)));
+  pieces.push(barrel(0, y0, -0.45));
+  pieces.push(jar(0, y0, 0.65, pickColor(rand, biome)));
+  pieces.push(jar(1.8, y0, 0.55, pickColor(rand, biome)));
+
+  if (hard) {
+    pieces.push(barrel(-1.8, y0, -0.55));
+    pieces.push(barrel(1.8, y0, -0.55));
+  }
+
+  // Upper Viaduct Span (continuous bridge beam)
+  const y1 = y0 + 2.1;
+  pieces.push(plank(0, y1, 0, 6.4, 0.34, 1.3));
+  const y2 = y1 + 0.34;
+
+  pieces.push(jar(-2.5, y2, 0, pickColor(rand, biome)));
+  pieces.push(jar(-1.1, y2, 0, pickColor(rand, biome)));
+  pieces.push(jar(1.1, y2, 0, pickColor(rand, biome)));
+  pieces.push(jar(2.5, y2, 0, pickColor(rand, biome)));
+
+  if (hard && match >= 3) {
+    pieces.push(jar(0, y2, 0, pickColor(rand, biome)));
+    pieces.push(dome(-1.8, y2, 0, 0.56));
+    pieces.push(dome(1.8, y2, 0, 0.56));
+  } else {
+    pieces.push(dome(-1.8, y2, 0, 0.58));
+    pieces.push(dome(1.8, y2, 0, 0.58));
+  }
+
+  return { platformW: 9.2, platformD: 5.4, pieces };
+}
+
+function buildPalace(lvl, match, biome, rand, hard) {
+  // Grand 3-Tiered Pyramid Royal Palace (قصر ملكي)
+  const pieces = [];
+  const pMat = hard ? basalt : stone;
+
+  // Tier 1 (4 wide columns)
+  for (const x of [-3.3, -1.1, 1.1, 3.3]) {
+    pieces.push(pMat(x, 0, -0.4, 0.88, 2.15, 1.1));
+  }
+  pieces.push(jar(-2.2, 0, -0.4, pickColor(rand, biome)));
+  pieces.push(barrel(0, 0, -0.4));
+  pieces.push(jar(2.2, 0, -0.4, pickColor(rand, biome)));
+
+  // Front royal steps with jars
+  pieces.push(log(-1.9, 0, 1.1, 0.4, 2.3, 'x'));
+  pieces.push(log(1.9, 0, 1.1, 0.4, 2.3, 'x'));
+  pieces.push(jar(-1.9, 0.8, 1.1, pickColor(rand, biome)));
+  pieces.push(jar(1.9, 0.8, 1.1, pickColor(rand, biome)));
+  if (hard) pieces.push(jar(0, 0, 1.1, pickColor(rand, biome)));
+
+  // Tier 1 Deck
+  pieces.push(plank(-2.2, 2.15, -0.4, 3.1, 0.34, 1.35));
+  pieces.push(plank(0, 2.15, -0.4, 2.2, 0.34, 1.35));
+  pieces.push(plank(2.2, 2.15, -0.4, 3.1, 0.34, 1.35));
+
+  // Tier 2 (3 columns)
+  const y1 = 2.49;
+  for (const x of [-2.1, 0, 2.1]) {
+    pieces.push(stone(x, y1, -0.4, 0.82, 1.95, 1.0));
+  }
+  pieces.push(jar(-1.05, y1, -0.4, pickColor(rand, biome)));
+  pieces.push(jar(1.05, y1, -0.4, pickColor(rand, biome)));
+  if (match >= 3) {
+    pieces.push(barrel(-3.1, y1, -0.4));
+    pieces.push(barrel(3.1, y1, -0.4));
+  }
+
+  // Tier 2 Deck
+  const y2 = y1 + 1.95;
+  pieces.push(plank(0, y2, -0.4, 5.4, 0.34, 1.25));
+  const y3 = y2 + 0.34;
+
+  // Tier 3 (Royal Dome Sanctum)
+  pieces.push(stone(-1.35, y3, -0.4, 0.72, 1.6, 0.85));
+  pieces.push(stone(1.35, y3, -0.4, 0.72, 1.6, 0.85));
+  pieces.push(jar(0, y3, -0.4, pickColor(rand, biome)));
+  pieces.push(jar(-2.2, y3, -0.4, pickColor(rand, biome)));
+  pieces.push(jar(2.2, y3, -0.4, pickColor(rand, biome)));
+
+  pieces.push(plank(0, y3 + 1.6, -0.4, 3.6, 0.3, 1.1));
+  pieces.push(dome(0, y3 + 1.9, -0.4, 0.85));
+
+  return { platformW: 9.6, platformD: 5.6, pieces };
+}
+
+function buildStronghold(lvl, match, biome, rand, hard) {
+  // Dual Connected Fortified Keeps with Domino Skybridge (معقل محصن)
+  const pieces = [];
+  const pMat = hard ? basalt : stone;
+
+  for (const side of [-1, 1]) {
+    const cx = side * 2.45;
+    pieces.push(pMat(cx - 0.9, 0, -0.25, 0.82, 2.35, 1.05));
+    pieces.push(pMat(cx + 0.9, 0, -0.25, 0.82, 2.35, 1.05));
+    pieces.push(jar(cx, 0, -0.25, pickColor(rand, biome)));
+    pieces.push(plank(cx, 2.35, -0.25, 2.8, 0.34, 1.3));
+
+    const y1 = 2.69;
+    pieces.push(stone(cx - 0.85, y1, -0.25, 0.74, 1.9, 0.9));
+    pieces.push(stone(cx + 0.85, y1, -0.25, 0.74, 1.9, 0.9));
+    pieces.push(barrel(cx, y1, -0.25));
+    pieces.push(plank(cx, y1 + 1.9, -0.25, 2.65, 0.32, 1.2));
+
+    const y2 = y1 + 2.22;
+    pieces.push(jar(cx - 0.85, y2, -0.25, pickColor(rand, biome)));
+    pieces.push(jar(cx + 0.85, y2, -0.25, pickColor(rand, biome)));
+    pieces.push(dome(cx, y2, -0.25, 0.52));
+  }
+
+  // Center Skybridge + Central Powder Pillar
+  pieces.push(basalt(0, 0, -0.25, 0.9, 2.35, 1.0));
+  pieces.push(plank(0, 2.35, -0.25, 2.2, 0.34, 1.2));
+  pieces.push(jar(0, 2.69, -0.25, pickColor(rand, biome)));
+  if (hard) {
+    pieces.push(basalt(-1.1, 0, 1.15, 0.85, 1.65, 0.75));
+    pieces.push(basalt(1.1, 0, 1.15, 0.85, 1.65, 0.75));
+    pieces.push(jar(0, 0, 1.15, pickColor(rand, biome)));
+    if (match >= 4) {
+      pieces.push(jar(-1.1, 1.65, 1.15, pickColor(rand, biome)));
+      pieces.push(jar(1.1, 1.65, 1.15, pickColor(rand, biome)));
+    }
+  }
+
+  return { platformW: 9.8, platformD: 5.6, pieces };
+}
+
+export function getMatchData(levelNum, matchNum = 1) {
+  const meta = getLevelMeta(levelNum);
+  const match = Math.max(1, Math.min(MATCHES_PER_LEVEL, matchNum));
+  const rand = seeded(meta.level * 37 + match * 131 + 7);
+
+  let built;
+  switch (meta.structureType.id) {
+    case 'tower':
+      built = buildTower(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+    case 'castle':
+      built = buildCastle(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+    case 'fortress':
+      built = buildFortress(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+    case 'bridge':
+      built = buildBridge(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+    case 'palace':
+      built = buildPalace(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+    case 'stronghold':
+      built = buildStronghold(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+    default:
+      built = buildGate(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+  }
+
+  return {
+    id: meta.level,
+    level: meta.level,
+    match,
+    biome: meta.biome,
+    hardMode: meta.hardMode,
+    structureType: meta.structureType,
+    nameAr: meta.nameAr,
+    nameEn: meta.nameEn,
+    newlyUnlockedAmmo: match === 1 ? meta.newlyUnlockedAmmo : null,
+    ammo: computeAmmoBudget(meta.level, match, meta.hardMode),
+    platformW: built.platformW,
+    platformD: built.platformD,
+    pieces: built.pieces,
+  };
+}

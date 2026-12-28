@@ -2,11 +2,13 @@ import * as THREE from '../vendor/three.module.js';
 import * as CANNON from '../vendor/cannon-es.js';
 import { createTextureLibrary } from './textures.js';
 import { BIOMES, buildBiomeEnvironment } from './biomes.js';
-import { LEVELS, PLATFORM_TOP } from './levels.js';
+import { getMatchData, PLATFORM_TOP } from './levels.js';
 import { SoundManager } from './audio.js';
 
 const GRAVITY = -18.5;
 const CANNON_POS = new THREE.Vector3(0, 1.62, 11.4);
+const AMMO_ORDER = ['standard', 'bomb', 'triple', 'cluster', 'mega'];
+const AMMO_SPEED = { standard: 24.5, bomb: 22.5, triple: 25.0, cluster: 23.0, mega: 21.0 };
 
 const JAR_COLORS = {
   ruby: { liquid: 0xe61c34, emissive: 0x6b0714, splash: 0xd9162e },
@@ -93,9 +95,10 @@ export class CastleCannonGame {
     this.shockwaves = []; // { mesh, age, maxAge, maxScale }
 
     // Gameplay State
-    this.currentLevelIdx = 0;
+    this.currentLevel = 1;
+    this.currentMatch = 1;
     this.levelData = null;
-    this.ammo = { standard: 5, bomb: 1, triple: 0 };
+    this.ammo = { standard: 6, bomb: 0, triple: 0, cluster: 0, mega: 0 };
     this.selectedAmmo = 'standard';
     this.shotsFired = 0;
     this.totalTargets = 0;
@@ -127,7 +130,7 @@ export class CastleCannonGame {
 
     this.bindEvents();
     this.resize();
-    this.loadLevel(0, false);
+    this.loadMatch(1, 1, false);
 
     this.lastFrameTime = performance.now();
     this.animate = this.animate.bind(this);
@@ -410,7 +413,7 @@ export class CastleCannonGame {
     this.cannonPitchPivot.rotation.x = this.cannonPitch;
     this.cannonGroup.updateMatrixWorld(true);
 
-    const speed = this.selectedAmmo === 'bomb' ? 22.5 : this.selectedAmmo === 'triple' ? 25 : 24.5;
+    const speed = AMMO_SPEED[this.selectedAmmo] || 24.5;
     const { muzzle, vel, flightTime } = this.computeLaunchVelocity(this.aimTarget, speed);
 
     for (let i = 0; i < this.arcDots.length; i++) {
@@ -449,9 +452,10 @@ export class CastleCannonGame {
     this.shockwaves = [];
   }
 
-  loadLevel(index, startPlaying = true) {
-    this.currentLevelIdx = ((index % LEVELS.length) + LEVELS.length) % LEVELS.length;
-    this.levelData = LEVELS[this.currentLevelIdx];
+  loadMatch(levelNum, matchNum = 1, startPlaying = true) {
+    this.currentLevel = levelNum;
+    this.currentMatch = matchNum;
+    this.levelData = getMatchData(levelNum, matchNum);
 
     this.clearSceneObjects();
 
@@ -487,10 +491,10 @@ export class CastleCannonGame {
     groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     this.world.addBody(groundBody);
 
-    // Fortress Pedestal Table (like Splash Buster + Arabian Citadel Plinth!)
+    // Fortress Pedestal Table
     this.buildPedestal(this.levelData.platformW, this.levelData.platformD, biome);
 
-    // Spawn all level pieces
+    // Spawn all match pieces
     this.totalTargets = 0;
     for (const p of this.levelData.pieces) {
       this.spawnPiece(p);
@@ -514,7 +518,8 @@ export class CastleCannonGame {
     this.orientCannonAndArc();
 
     if (startPlaying) {
-      this.sound.startMusic(this.levelData.biome);
+      // Unique music track per level (1..50), switching to epic war music at Level 25!
+      this.sound.startMusic(this.levelData.level);
     }
     this.emitHud();
   }
@@ -784,26 +789,25 @@ export class CastleCannonGame {
 
   fireSelectedAmmo() {
     if ((this.ammo[this.selectedAmmo] || 0) <= 0) {
-      // Auto-fallback to any available ammo
-      const next = ['standard', 'bomb', 'triple'].find((k) => (this.ammo[k] || 0) > 0);
+      const next = AMMO_ORDER.find((k) => (this.ammo[k] || 0) > 0);
       if (!next) return;
       this.selectedAmmo = next;
     }
 
     this.ammo[this.selectedAmmo]--;
     this.shotsFired++;
-    this.cannonRecoil = 1.0;
-    this.shakeScreen(0.16, 0.14);
+    this.cannonRecoil = this.selectedAmmo === 'mega' ? 1.35 : 1.0;
+    this.shakeScreen(this.selectedAmmo === 'mega' ? 0.28 : 0.16, 0.16);
     this.sound.playCannonFire(this.selectedAmmo);
 
-    // Wake up the castle on shot
-    const speed = this.selectedAmmo === 'bomb' ? 22.5 : this.selectedAmmo === 'triple' ? 25 : 24.5;
+    const speed = AMMO_SPEED[this.selectedAmmo] || 24.5;
     const { muzzle, vel } = this.computeLaunchVelocity(this.aimTarget, speed);
 
     // Muzzle Flash + Smoke Ring
     this.muzzleLight.position.copy(muzzle);
-    this.muzzleLight.intensity = 9.0;
-    this.spawnBurstParticles(muzzle, 0xffaa33, 14, 5.5, 0.35, 0.22);
+    this.muzzleLight.intensity = this.selectedAmmo === 'mega' ? 14.0 : 9.0;
+    const flashCol = this.selectedAmmo === 'mega' ? 0xc86bff : this.selectedAmmo === 'cluster' ? 0x35e67f : 0xffaa33;
+    this.spawnBurstParticles(muzzle, flashCol, 14, 5.5, 0.35, 0.22);
     this.spawnBurstParticles(muzzle, 0xd8d8d8, 10, 3.2, 0.65, 0.32);
 
     if (this.selectedAmmo === 'triple') {
@@ -818,53 +822,73 @@ export class CastleCannonGame {
 
     // Auto-switch if current ammo ran out
     if (this.ammo[this.selectedAmmo] <= 0) {
-      const next = ['standard', 'bomb', 'triple'].find((k) => (this.ammo[k] || 0) > 0);
+      const next = AMMO_ORDER.find((k) => (this.ammo[k] || 0) > 0);
       if (next) this.selectedAmmo = next;
     }
 
     const totalRemaining = this.getTotalAmmo();
     if (totalRemaining === 0) {
       this.state = 'settling';
-      this.settleTimer = 3.2;
+      this.settleTimer = 3.5;
     }
 
     this.emitHud();
   }
 
   spawnProjectile(pos, vel, ammoType) {
-    const r = ammoType === 'bomb' ? 0.46 : ammoType === 'triple' ? 0.34 : 0.42;
-    const mat =
-      ammoType === 'bomb'
-        ? new THREE.MeshStandardMaterial({
-            color: 0xff5a1f,
-            emissive: 0xff3c00,
-            emissiveIntensity: 0.9,
-            roughness: 0.25,
-          })
-        : ammoType === 'triple'
-          ? new THREE.MeshStandardMaterial({
-              color: 0xf5c842,
-              emissive: 0x6b4500,
-              emissiveIntensity: 0.3,
-              metalness: 0.85,
-              roughness: 0.22,
-            })
-          : new THREE.MeshStandardMaterial({
-              color: 0x2d323b,
-              emissive: 0x451a05,
-              emissiveIntensity: 0.25,
-              metalness: 0.78,
-              roughness: 0.28,
-            });
+    const radii = { standard: 0.42, bomb: 0.46, triple: 0.34, cluster: 0.44, bomblet: 0.26, mega: 0.54 };
+    const r = radii[ammoType] || 0.42;
+
+    let mat;
+    if (ammoType === 'bomb') {
+      mat = new THREE.MeshStandardMaterial({
+        color: 0xff5a1f,
+        emissive: 0xff3c00,
+        emissiveIntensity: 0.95,
+        roughness: 0.25,
+      });
+    } else if (ammoType === 'triple') {
+      mat = new THREE.MeshStandardMaterial({
+        color: 0xf5c842,
+        emissive: 0x6b4500,
+        emissiveIntensity: 0.35,
+        metalness: 0.85,
+        roughness: 0.22,
+      });
+    } else if (ammoType === 'cluster' || ammoType === 'bomblet') {
+      mat = new THREE.MeshStandardMaterial({
+        color: 0x22e078,
+        emissive: 0x0ea84f,
+        emissiveIntensity: 0.85,
+        metalness: 0.35,
+        roughness: 0.22,
+      });
+    } else if (ammoType === 'mega') {
+      mat = new THREE.MeshStandardMaterial({
+        color: 0xb44cff,
+        emissive: 0x8c1eff,
+        emissiveIntensity: 1.15,
+        metalness: 0.45,
+        roughness: 0.18,
+      });
+    } else {
+      mat = new THREE.MeshStandardMaterial({
+        color: 0x2d323b,
+        emissive: 0x451a05,
+        emissiveIntensity: 0.25,
+        metalness: 0.78,
+        roughness: 0.28,
+      });
+    }
 
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 14), mat);
     mesh.castShadow = true;
     mesh.position.copy(pos);
     this.vfxGroup.add(mesh);
 
-    const mass = ammoType === 'bomb' ? 7.5 : ammoType === 'triple' ? 4.8 : 6.8;
+    const masses = { standard: 6.8, bomb: 7.6, triple: 5.0, cluster: 6.2, bomblet: 3.2, mega: 10.5 };
     const body = new CANNON.Body({
-      mass,
+      mass: masses[ammoType] || 6.8,
       material: this.defaultPhysMat,
       linearDamping: 0.02,
     });
@@ -875,14 +899,41 @@ export class CastleCannonGame {
     const proj = { mesh, body, ammoType, age: 0, exploded: false };
 
     body.addEventListener('collide', (ev) => {
-      if (proj.ammoType === 'bomb' && !proj.exploded) {
+      if (proj.exploded) return;
+      const p = new THREE.Vector3(body.position.x, body.position.y, body.position.z);
+
+      if (proj.ammoType === 'bomb') {
         proj.exploded = true;
-        const p = new THREE.Vector3(body.position.x, body.position.y, body.position.z);
-        this.triggerExplosion(p, 5.2, 26);
+        this.triggerExplosion(p, 5.4, 28, 0xff6e1a);
+        this.removeProjectile(proj);
+      } else if (proj.ammoType === 'cluster') {
+        proj.exploded = true;
+        this.sound.playClusterSplit();
+        this.triggerExplosion(p, 3.8, 18, 0x22e078);
+        this.removeProjectile(proj);
+        // Spawn 5 explosive mini-bomblets fanning out across the fortress!
+        for (let k = 0; k < 5; k++) {
+          const ang = (k / 5) * Math.PI * 2 + 0.3;
+          const bPos = new THREE.Vector3(p.x + Math.cos(ang) * 0.55, p.y + 0.65, p.z + Math.sin(ang) * 0.45);
+          const bVel = new THREE.Vector3(Math.cos(ang) * 5.2, 6.2 + (k % 2) * 1.5, Math.sin(ang) * 3.2 - 1.2);
+          setTimeout(() => {
+            if (this.world && this.state !== 'menu') {
+              this.spawnProjectile(bPos, bVel, 'bomblet');
+            }
+          }, 25 + k * 25);
+        }
+      } else if (proj.ammoType === 'bomblet') {
+        proj.exploded = true;
+        this.triggerExplosion(p, 3.6, 19, 0x22e078);
+        this.removeProjectile(proj);
+      } else if (proj.ammoType === 'mega') {
+        proj.exploded = true;
+        this.sound.playSeismicBlast();
+        this.triggerExplosion(p, 8.4, 46, 0xb44cff);
+        this.slowMoTimer = 0.65;
         this.removeProjectile(proj);
       } else if (Math.abs(ev.contact.getImpactVelocityAlongNormal()) > 3) {
         this.sound.playImpact('stone', 6);
-        const p = new THREE.Vector3(body.position.x, body.position.y, body.position.z);
         this.spawnBurstParticles(p, 0xffd17a, 8, 5, 0.35, 0.12);
       }
     });
@@ -971,31 +1022,36 @@ export class CastleCannonGame {
     this.emitHud();
   }
 
-  triggerExplosion(center, radius, forceMag) {
+  triggerExplosion(center, radius, forceMag, coreColor = 0xff6e1a) {
     this.sound.playExplosion();
-    this.shakeScreen(0.45, 0.42);
+    this.shakeScreen(radius > 7 ? 0.65 : 0.45, radius > 7 ? 0.55 : 0.42);
 
-    // Expanding Fiery Shockwave Ring
+    // Expanding Shockwave Ring
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.3, 0.95, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffb833, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({
+        color: coreColor === 0xb44cff ? 0xd980ff : coreColor === 0x22e078 ? 0x52ff9b : 0xffb833,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+      })
     );
     ring.position.copy(center);
     ring.rotation.x = -Math.PI / 2;
     this.vfxGroup.add(ring);
-    this.shockwaves.push({ mesh: ring, age: 0, maxAge: 0.45, maxScale: radius * 1.4 });
+    this.shockwaves.push({ mesh: ring, age: 0, maxAge: 0.48, maxScale: radius * 1.45 });
 
-    // Glowing Fireball Core
+    // Glowing Fireball / Nova Core
     const fire = new THREE.Mesh(
       new THREE.SphereGeometry(0.9, 14, 12),
-      new THREE.MeshBasicMaterial({ color: 0xff6e1a, transparent: true, opacity: 0.92 })
+      new THREE.MeshBasicMaterial({ color: coreColor, transparent: true, opacity: 0.92 })
     );
     fire.position.copy(center);
     this.vfxGroup.add(fire);
-    this.shockwaves.push({ mesh: fire, age: 0, maxAge: 0.35, maxScale: radius * 0.65 });
+    this.shockwaves.push({ mesh: fire, age: 0, maxAge: 0.36, maxScale: radius * 0.68 });
 
-    // Fire Embers & Dark Smoke Clouds
-    this.spawnBurstParticles(center, 0xff6a1a, 24, 13.0, 0.72, 0.24);
+    // Embers & Smoke Clouds
+    this.spawnBurstParticles(center, coreColor, 24, 13.0, 0.72, 0.24);
     this.spawnBurstParticles(center, 0xffe066, 16, 11.0, 0.55, 0.16);
     this.spawnBurstParticles(center, 0x454545, 14, 6.0, 1.05, 0.38);
 
@@ -1099,13 +1155,16 @@ export class CastleCannonGame {
   }
 
   getTotalAmmo() {
-    return (this.ammo.standard || 0) + (this.ammo.bomb || 0) + (this.ammo.triple || 0);
+    return AMMO_ORDER.reduce((sum, k) => sum + (this.ammo[k] || 0), 0);
   }
 
   emitHud() {
     if (!this.cb.onHudUpdate) return;
     this.cb.onHudUpdate({
-      level: this.levelData.id,
+      level: this.levelData.level,
+      match: this.levelData.match,
+      hardMode: this.levelData.hardMode,
+      structureType: this.levelData.structureType,
       nameAr: this.levelData.nameAr,
       nameEn: this.levelData.nameEn,
       biome: BIOMES[this.levelData.biome],
@@ -1166,7 +1225,7 @@ export class CastleCannonGame {
       }
     }
 
-    // Sync Projectiles & Fireball Trails
+    // Sync Projectiles & Trails
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.age += dt;
@@ -1175,6 +1234,10 @@ export class CastleCannonGame {
 
       if (p.ammoType === 'bomb' && Math.random() < 0.65) {
         this.spawnBurstParticles(p.mesh.position, 0xff8822, 1, 1.5, 0.25, 0.14);
+      } else if ((p.ammoType === 'cluster' || p.ammoType === 'bomblet') && Math.random() < 0.65) {
+        this.spawnBurstParticles(p.mesh.position, 0x35f088, 1, 1.3, 0.24, 0.12);
+      } else if (p.ammoType === 'mega' && Math.random() < 0.8) {
+        this.spawnBurstParticles(p.mesh.position, 0xc86bff, 2, 2.0, 0.32, 0.16);
       }
 
       if (p.age > 5.5 || p.body.position.y < -4 || Math.abs(p.body.position.z) > 40) {
@@ -1258,7 +1321,8 @@ export class CastleCannonGame {
         this.sound.playVictory();
         if (this.cb.onLevelComplete) {
           this.cb.onLevelComplete({
-            level: this.levelData.id,
+            level: this.levelData.level,
+            match: this.levelData.match,
             stars,
             score: this.score + this.getTotalAmmo() * 300,
             oneShot: this.shotsFired === 1,
@@ -1271,7 +1335,11 @@ export class CastleCannonGame {
         this.state = 'lost';
         this.sound.playDefeat();
         if (this.cb.onLevelFailed) {
-          this.cb.onLevelFailed({ level: this.levelData.id, targetsLeft: this.targetsLeft });
+          this.cb.onLevelFailed({
+            level: this.levelData.level,
+            match: this.levelData.match,
+            targetsLeft: this.targetsLeft,
+          });
         }
       }
     }
