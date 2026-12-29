@@ -418,5 +418,226 @@ export function createTextureLibrary() {
     lib.splashAlpha = finalizeTexture(c, 1, 1, false);
   }
 
+  // 12. Pitted Cast Iron (Levels 1-12 realistic rough foundry iron + bump)
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(1212);
+
+    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, '#444850');
+    grad.addColorStop(0.5, '#30343b');
+    grad.addColorStop(1, '#23262c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 512, 512);
+
+    // Subtle foundry pits & soot streaks
+    for (let i = 0; i < 4800; i++) {
+      const x = rand() * 512;
+      const y = rand() * 512;
+      const sz = 1 + rand() * 3.2;
+      const light = rand() > 0.54;
+      ctx.fillStyle = light ? 'rgba(130,138,150,0.14)' : 'rgba(10,12,15,0.28)';
+      ctx.fillRect(x, y, sz, sz);
+      bctx.fillStyle = light ? 'rgba(215,215,215,0.25)' : 'rgba(30,30,30,0.32)';
+      bctx.fillRect(x, y, sz, sz);
+    }
+    // Subtle forged lathe rings
+    for (let y = 0; y < 512; y += 16) {
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fillRect(0, y, 512, 2);
+      bctx.fillStyle = 'rgba(200,200,200,0.08)';
+      bctx.fillRect(0, y, 512, 2);
+    }
+    lib.castIronMap = finalizeTexture(c, 1, 1, true);
+    lib.castIronBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 13. Brushed Forged Gunmetal Steel + Rivet Seams (Levels 21-37 Heavy Siege)
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(1313);
+
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#5a6370');
+    grad.addColorStop(0.35, '#3c434f');
+    grad.addColorStop(0.7, '#4c5462');
+    grad.addColorStop(1, '#2b303a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 512, 512);
+
+    // Fine brushed steel horizontal lathe streaks
+    for (let i = 0; i < 650; i++) {
+      const y = rand() * 512;
+      const a = 0.04 + rand() * 0.08;
+      ctx.fillStyle = rand() > 0.5 ? `rgba(210,224,242,${a})` : `rgba(18,22,28,${a})`;
+      ctx.fillRect(0, y, 512, 1 + rand() * 1.5);
+      bctx.fillStyle = rand() > 0.5 ? 'rgba(180,180,180,0.12)' : 'rgba(70,70,70,0.12)';
+      bctx.fillRect(0, y, 512, 1.5);
+    }
+    // Machined panel seams & steel rivets
+    for (const y of [96, 256, 416]) {
+      ctx.fillStyle = 'rgba(15,18,24,0.65)';
+      ctx.fillRect(0, y, 512, 5);
+      bctx.fillStyle = '#252525';
+      bctx.fillRect(0, y, 512, 5);
+      for (let rx = 24; rx < 512; rx += 48) {
+        ctx.fillStyle = '#8894a6';
+        ctx.beginPath();
+        ctx.arc(rx, y + 14, 5, 0, Math.PI * 2);
+        ctx.fill();
+        bctx.fillStyle = '#ececec';
+        bctx.beginPath();
+        bctx.arc(rx, y + 14, 5, 0, Math.PI * 2);
+        bctx.fill();
+      }
+    }
+    lib.forgedSteelMap = finalizeTexture(c, 1, 1, true);
+    lib.forgedSteelBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 14. Imperial Damascus Obsidian-Steel with Fine Gold Engravings (Levels 38-50)
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(1414);
+
+    const grad = ctx.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, '#2a2e38');
+    grad.addColorStop(0.5, '#1c1f28');
+    grad.addColorStop(1, '#312c38');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#757575';
+    bctx.fillRect(0, 0, 512, 512);
+
+    // Damascus wave ripples
+    ctx.strokeStyle = 'rgba(130,145,175,0.14)';
+    ctx.lineWidth = 2;
+    bctx.strokeStyle = 'rgba(180,180,180,0.2)';
+    bctx.lineWidth = 2;
+    for (let y = 0; y < 512; y += 12) {
+      ctx.beginPath();
+      bctx.beginPath();
+      for (let x = 0; x <= 512; x += 16) {
+        const wy = y + Math.sin(x * 0.035 + y * 0.04) * 5;
+        if (x === 0) {
+          ctx.moveTo(x, wy);
+          bctx.moveTo(x, wy);
+        } else {
+          ctx.lineTo(x, wy);
+          bctx.lineTo(x, wy);
+        }
+      }
+      ctx.stroke();
+      bctx.stroke();
+    }
+
+    // Ornate inlaid gold geometric arabesque bands
+    for (const bandY of [110, 256, 402]) {
+      ctx.strokeStyle = 'rgba(244,196,74,0.88)';
+      ctx.lineWidth = 4;
+      bctx.strokeStyle = '#f0f0f0';
+      bctx.lineWidth = 4;
+      ctx.beginPath();
+      bctx.beginPath();
+      for (let x = 0; x < 512; x += 32) {
+        ctx.moveTo(x, bandY);
+        ctx.lineTo(x + 16, bandY - 14);
+        ctx.lineTo(x + 32, bandY);
+        ctx.lineTo(x + 16, bandY + 14);
+        ctx.closePath();
+
+        bctx.moveTo(x, bandY);
+        bctx.lineTo(x + 16, bandY - 14);
+        bctx.lineTo(x + 32, bandY);
+        bctx.lineTo(x + 16, bandY + 14);
+        bctx.closePath();
+      }
+      ctx.stroke();
+      bctx.stroke();
+    }
+
+    // Subtle metallic speckle
+    for (let i = 0; i < 1500; i++) {
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,215,120,0.06)' : 'rgba(0,0,0,0.16)';
+      ctx.fillRect(rand() * 512, rand() * 512, 2, 2);
+    }
+
+    lib.imperialMetalMap = finalizeTexture(c, 1, 1, true);
+    lib.imperialMetalBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 15. Aged Heavy Oak Artillery Carriage Wood + Bump
+  {
+    const { c, ctx } = makeCanvas(512, 512);
+    const { c: bc, ctx: bctx } = makeCanvas(512, 512);
+    const rand = seededRand(1515);
+
+    ctx.fillStyle = '#5e3c22';
+    ctx.fillRect(0, 0, 512, 512);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 240; i++) {
+      const y = rand() * 512;
+      const h = 1.5 + rand() * 5;
+      const dark = rand() > 0.48;
+      ctx.fillStyle = dark ? 'rgba(34,18,7,0.34)' : 'rgba(138,94,54,0.22)';
+      ctx.fillRect(0, y, 512, h);
+      bctx.fillStyle = dark ? 'rgba(42,42,42,0.35)' : 'rgba(195,195,195,0.28)';
+      bctx.fillRect(0, y, 512, h);
+    }
+    // Plank join lines
+    for (const py of [128, 256, 384]) {
+      ctx.fillStyle = 'rgba(24,12,4,0.6)';
+      ctx.fillRect(0, py, 512, 4);
+      bctx.fillStyle = '#202020';
+      bctx.fillRect(0, py, 512, 4);
+    }
+
+    lib.agedWoodMap = finalizeTexture(c, 1, 1, true);
+    lib.agedWoodBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 16. Equirectangular Studio/Sky Environment Reflection Map (makes cast iron, steel, chrome & gold gleam realistically!)
+  {
+    const { c, ctx } = makeCanvas(256, 128);
+    const sky = ctx.createLinearGradient(0, 0, 0, 128);
+    sky.addColorStop(0.0, '#6a96cc');
+    sky.addColorStop(0.32, '#c8dff4');
+    sky.addColorStop(0.48, '#fff2d2');
+    sky.addColorStop(0.55, '#d6a468');
+    sky.addColorStop(0.75, '#7e5c3e');
+    sky.addColorStop(1.0, '#3a2d24');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 256, 128);
+
+    // Warm sun specular highlight spot + soft studio fill streaks for curved barrel reflections
+    const sunGrad = ctx.createRadialGradient(72, 34, 2, 72, 34, 34);
+    sunGrad.addColorStop(0, 'rgba(255,250,230,0.98)');
+    sunGrad.addColorStop(0.45, 'rgba(255,224,158,0.55)');
+    sunGrad.addColorStop(1, 'rgba(255,220,150,0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, 256, 128);
+
+    const rimGrad = ctx.createRadialGradient(196, 42, 2, 196, 42, 38);
+    rimGrad.addColorStop(0, 'rgba(210,232,255,0.82)');
+    rimGrad.addColorStop(1, 'rgba(180,210,255,0)');
+    ctx.fillStyle = rimGrad;
+    ctx.fillRect(0, 0, 256, 128);
+
+    const envTex = new THREE.CanvasTexture(c);
+    envTex.mapping = THREE.EquirectangularReflectionMapping;
+    envTex.colorSpace = THREE.SRGBColorSpace;
+    envTex.needsUpdate = true;
+    lib.metalEnvMap = envTex;
+  }
+
   return lib;
 }

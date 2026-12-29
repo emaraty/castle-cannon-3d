@@ -12,7 +12,7 @@ const STORAGE_KEY = 'castle_cannon_3d_save_v2';
 const I18N = {
   ar: {
     title: 'مدفع القلاع 3D',
-    subtitle: '50 مستوى × 5 مباريات • 5 أنواع متفجرات تتفتح مع التقدم!',
+    subtitle: '50 مستوى • مدفع واقعي يتطور مع كل مستوى • 5 أنواع متفجرات!',
     play: '▶ العب الآن',
     levels: '🏰 المستويات (50)',
     select_level: 'اختر المستوى (50)',
@@ -37,6 +37,7 @@ const I18N = {
     all_levels: 'قائمة المستويات',
     one_shot_banner: '🔥 ضربة واحدة أسطورية!',
     hard_mode_banner: '⚔️ بدأت المستويات الصعبة + موسيقى المعركة الحماسية!',
+    cannon_upgrade_prefix: '🛠️ تطوّر المدفع:',
     unlock_bomb: '🔥 فتح متفجر جديد: القذيفة النارية!',
     unlock_triple: '✨ فتح متفجر جديد: الطلقة الثلاثية!',
     unlock_cluster: '🟢 فتح متفجر جديد: القذيفة العنقودية!',
@@ -46,7 +47,7 @@ const I18N = {
   },
   en: {
     title: 'Castle Cannon 3D',
-    subtitle: '50 Levels × 5 Matches • 5 Unlockable Explosives!',
+    subtitle: '50 Levels • Realistic Evolving Cannon • 5 Explosives!',
     play: '▶ Play Now',
     levels: '🏰 Levels (50)',
     select_level: 'Select Level (50)',
@@ -71,6 +72,7 @@ const I18N = {
     all_levels: 'Level Select',
     one_shot_banner: '🔥 ONE SHOT MASTER!',
     hard_mode_banner: '⚔️ HARD MODE + INTENSE BATTLE MUSIC UNLOCKED!',
+    cannon_upgrade_prefix: '🛠️ Cannon Upgraded:',
     unlock_bomb: '🔥 New Explosive: Fire Bomb!',
     unlock_triple: '✨ New Explosive: Triple Scatter!',
     unlock_cluster: '🟢 New Explosive: Cluster Bomblets!',
@@ -117,6 +119,9 @@ const hudMatchNum = document.getElementById('hud-match-num');
 const hudLevelName = document.getElementById('hud-level-name');
 const hudTargets = document.getElementById('hud-targets');
 const hudAmmoTotal = document.getElementById('hud-ammo-total');
+const cannonPill = document.getElementById('cannon-pill');
+const hudCannonIco = document.getElementById('hud-cannon-ico');
+const hudCannonName = document.getElementById('hud-cannon-name');
 
 const cntMap = {
   standard: document.getElementById('cnt-standard'),
@@ -138,6 +143,13 @@ function t(key) {
   return (I18N[save.lang] || I18N.ar)[key] || key;
 }
 
+function updateCannonPill(spec) {
+  if (!spec || !spec.era || !cannonPill) return;
+  hudCannonIco.textContent = spec.era.badge;
+  hudCannonName.textContent = save.lang === 'ar' ? spec.era.nameAr : spec.era.nameEn;
+  cannonPill.classList.toggle('imperial', spec.eraId >= 4);
+}
+
 function applyLanguage() {
   document.documentElement.lang = save.lang;
   document.documentElement.dir = save.lang === 'ar' ? 'rtl' : 'ltr';
@@ -151,6 +163,7 @@ function applyLanguage() {
     hudLevelNum.textContent = `${t('level_prefix')}${game.levelData.level}`;
     hudLevelName.textContent =
       save.lang === 'ar' ? game.levelData.structureType.nameAr : game.levelData.structureType.nameEn;
+    updateCannonPill(game.cannonSpec);
   }
 }
 
@@ -182,12 +195,16 @@ function startMatch(levelNum, matchNum = 1) {
   aimHint.classList.toggle('hidden', !(levelNum === 1 && matchNum === 1));
   game.loadMatch(levelNum, matchNum, true);
 
-  // Celebratory banner on milestones (Level 25 Hard Mode or newly unlocked explosive!)
+  // Celebratory banner on milestones (Level 25 Hard Mode, newly unlocked explosive, or Cannon Era upgrade!)
   if (matchNum === 1) {
+    const cSpec = game.cannonSpec;
     if (levelNum === 25) {
       showBanner(t('hard_mode_banner'));
     } else if (game.levelData.newlyUnlockedAmmo) {
       showBanner(t(`unlock_${game.levelData.newlyUnlockedAmmo}`));
+    } else if (cSpec && (cSpec.isEraUpgrade || cSpec.isLevel50Master)) {
+      const cName = save.lang === 'ar' ? cSpec.era.nameAr : cSpec.era.nameEn;
+      showBanner(`${t('cannon_upgrade_prefix')} ${cSpec.era.badge} ${cName}!`);
     }
   }
 }
@@ -266,6 +283,7 @@ game = new CastleCannonGame(canvas, {
     hudMatchNum.textContent = `${data.match}/${MATCHES_PER_LEVEL}`;
     hudLevelName.textContent = save.lang === 'ar' ? data.structureType.nameAr : data.structureType.nameEn;
     levelPill.classList.toggle('hard-mode', !!data.hardMode);
+    updateCannonPill(data.cannonSpec);
 
     hudTargets.textContent = `${data.targetsLeft}`;
     hudAmmoTotal.textContent = `${data.totalAmmo}`;

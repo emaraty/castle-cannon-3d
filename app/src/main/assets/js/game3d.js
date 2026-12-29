@@ -4,9 +4,10 @@ import { createTextureLibrary } from './textures.js';
 import { BIOMES, buildBiomeEnvironment } from './biomes.js';
 import { getMatchData, PLATFORM_TOP } from './levels.js';
 import { SoundManager } from './audio.js';
+import { buildEvolvingCannon, getCannonSpec } from './cannon.js';
 
 const GRAVITY = -18.5;
-const CANNON_POS = new THREE.Vector3(0, 1.62, 11.4);
+const CANNON_POS = new THREE.Vector3(0, 1.58, 11.35);
 const AMMO_ORDER = ['standard', 'bomb', 'triple', 'cluster', 'mega'];
 const AMMO_SPEED = { standard: 24.5, bomb: 22.5, triple: 25.0, cluster: 23.0, mega: 21.0 };
 
@@ -57,16 +58,22 @@ export class CastleCannonGame {
     this.sunLight.shadow.bias = -0.0008;
     this.scene.add(this.sunLight);
 
-    this.muzzleLight = new THREE.PointLight(0xff9c33, 0, 14);
+    this.muzzleLight = new THREE.PointLight(0xff9c33, 0, 16);
     this.scene.add(this.muzzleLight);
 
-    // Dedicated warm accent light on the royal foreground cannon
-    this.cannonLight = new THREE.PointLight(0xffe0a8, 10, 9);
-    this.cannonLight.position.set(1.5, 4.2, 13.0);
+    // Dedicated warm key + cool metallic rim lights so the 3D cannon metallurgy pops realistically
+    this.cannonLight = new THREE.PointLight(0xffe6b8, 12, 10);
+    this.cannonLight.position.set(1.8, 4.1, 13.1);
     this.scene.add(this.cannonLight);
 
-    // Textures
+    this.cannonRimLight = new THREE.PointLight(0x9ec5ff, 6.5, 9);
+    this.cannonRimLight.position.set(-2.2, 3.2, 12.6);
+    this.scene.add(this.cannonRimLight);
+
+    // Textures & Realistic Metallic Reflection Environment
     this.textures = createTextureLibrary();
+    this.scene.environment = this.textures.metalEnvMap;
+    this.scene.environmentIntensity = 0.72;
 
     // Persistent Groups
     this.envGroup = null;
@@ -76,9 +83,15 @@ export class CastleCannonGame {
     this.vfxGroup = new THREE.Group();
     this.scene.add(this.vfxGroup);
 
-    // Cannon 3D Assembly
-    this.cannonGroup = this.buildRoyalCannon();
-    this.scene.add(this.cannonGroup);
+    // Realistic Evolving Cannon 3D Assembly (rebuilt dynamically for each level 1..50!)
+    this.cannonGroup = null;
+    this.cannonRig = null;
+    this.cannonSpec = getCannonSpec(1);
+    this.cannonMuzzleLocalZ = -1.6;
+    this.cannonWheels = [];
+    this.cannonFuseSpark = null;
+    this.cannonGlowMeshes = [];
+    this.rebuildCannonForLevel(1);
 
     // Trajectory Arc & Target Reticle
     this.arcDots = [];
@@ -137,105 +150,32 @@ export class CastleCannonGame {
     requestAnimationFrame(this.animate);
   }
 
-  buildRoyalCannon() {
-    const root = new THREE.Group();
-    root.position.copy(CANNON_POS);
-
-    // Wooden Carriage Base with Gold Trim
-    const woodMat = new THREE.MeshStandardMaterial({
-      map: this.textures.plankMap,
-      roughness: 0.72,
-      metalness: 0.1,
-    });
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xf0be46,
-      roughness: 0.28,
-      metalness: 0.82,
-    });
-    const bronzeMat = new THREE.MeshStandardMaterial({
-      map: this.textures.cannonMap,
-      roughness: 0.36,
-      metalness: 0.65,
-    });
-    const ironMat = new THREE.MeshStandardMaterial({
-      color: 0x262930,
-      roughness: 0.45,
-      metalness: 0.78,
-    });
-
-    // Left & Right Cheeks
-    for (const side of [-1, 1]) {
-      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.9, 2.0), woodMat);
-      cheek.position.set(side * 0.72, -0.35, 0.15);
-      cheek.castShadow = true;
-      root.add(cheek);
-
-      // Spoked Wooden Wheels with Gold Hubs
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.2, 16), woodMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(side * 0.96, -0.55, -0.2);
-      wheel.castShadow = true;
-      root.add(wheel);
-
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 20), ironMat);
-      rim.rotation.y = Math.PI / 2;
-      rim.position.set(side * 0.96, -0.55, -0.2);
-      root.add(rim);
-
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 12), goldMat);
-      hub.rotation.z = Math.PI / 2;
-      hub.position.set(side * 0.96, -0.55, -0.2);
-      root.add(hub);
+  rebuildCannonForLevel(level = 1) {
+    if (this.cannonGroup) {
+      this.scene.remove(this.cannonGroup);
+      this.cannonGroup.traverse((obj) => {
+        if (obj.isMesh && obj.geometry) {
+          obj.geometry.dispose();
+        }
+      });
     }
 
-    // Swivel Pivot for Yaw & Pitch
-    this.cannonYawPivot = new THREE.Group();
-    this.cannonYawPivot.position.set(0, 0.08, 0);
-    root.add(this.cannonYawPivot);
+    const rig = buildEvolvingCannon(level, this.textures);
+    rig.root.position.copy(CANNON_POS);
+    this.scene.add(rig.root);
 
-    this.cannonPitchPivot = new THREE.Group();
-    this.cannonYawPivot.add(this.cannonPitchPivot);
-
-    this.cannonBarrelGroup = new THREE.Group();
-    this.cannonPitchPivot.add(this.cannonBarrelGroup);
-
-    // Tapered Bronze Barrel pointing along -Z
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 2.65, 20), bronzeMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0, -0.55);
-    barrel.castShadow = true;
-    this.cannonBarrelGroup.add(barrel);
-
-    // Ornate Gold Filigree Rings
-    for (const [rz, r] of [
-      [0.45, 0.61],
-      [-0.45, 0.52],
-      [-1.35, 0.45],
-      [-1.82, 0.49],
-    ]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.065, 10, 24), goldMat);
-      ring.position.set(0, 0, rz);
-      this.cannonBarrelGroup.add(ring);
-    }
-
-    // Dark Bore Opening
-    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.25, 16), ironMat);
-    bore.rotation.x = Math.PI / 2;
-    bore.position.set(0, 0, -1.82);
-    this.cannonBarrelGroup.add(bore);
-
-    // Royal Breech Knob
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), goldMat);
-    knob.position.set(0, 0, 0.92);
-    this.cannonBarrelGroup.add(knob);
-
-    // Golden Star Emblem on top of barrel
-    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldMat);
-    star.scale.set(1.1, 0.35, 1.1);
-    star.position.set(0, 0.56, 0.05);
-    this.cannonBarrelGroup.add(star);
-
-    return root;
+    this.cannonRig = rig;
+    this.cannonGroup = rig.root;
+    this.cannonCarriage = rig.carriageBody;
+    this.cannonYawPivot = rig.yawPivot;
+    this.cannonPitchPivot = rig.pitchPivot;
+    this.cannonBarrelGroup = rig.barrelGroup;
+    this.cannonWheels = rig.wheels || [];
+    this.cannonMuzzleLocalZ = rig.muzzleLocalZ || -1.75;
+    this.cannonFuseSpark = rig.fuseSpark || null;
+    this.cannonGlowMeshes = rig.glowMeshes || [];
+    this.cannonSpec = rig.spec;
+    this.cannonRecoil = 0;
   }
 
   buildAimIndicators() {
@@ -354,9 +294,15 @@ export class CastleCannonGame {
   }
 
   getMuzzleWorldPos() {
-    const v = new THREE.Vector3(0, 0, -2.05);
+    const v = new THREE.Vector3(0, 0, this.cannonMuzzleLocalZ);
     this.cannonBarrelGroup.localToWorld(v);
     return v;
+  }
+
+  getAmmoLaunchSpeed(ammoType) {
+    const base = AMMO_SPEED[ammoType] || 24.5;
+    const bonus = this.cannonSpec ? this.cannonSpec.speedBonus : 1.0;
+    return base * bonus;
   }
 
   computeLaunchVelocity(target, speed) {
@@ -413,7 +359,7 @@ export class CastleCannonGame {
     this.cannonPitchPivot.rotation.x = this.cannonPitch;
     this.cannonGroup.updateMatrixWorld(true);
 
-    const speed = AMMO_SPEED[this.selectedAmmo] || 24.5;
+    const speed = this.getAmmoLaunchSpeed(this.selectedAmmo);
     const { muzzle, vel, flightTime } = this.computeLaunchVelocity(this.aimTarget, speed);
 
     for (let i = 0; i < this.arcDots.length; i++) {
@@ -458,6 +404,9 @@ export class CastleCannonGame {
     this.levelData = getMatchData(levelNum, matchNum);
 
     this.clearSceneObjects();
+
+    // Evolve the 3D realistic cannon model for this exact level (1..50)!
+    this.rebuildCannonForLevel(levelNum);
 
     // Build Biome
     const { envGroup, biome } = buildBiomeEnvironment(this.scene, this.levelData.biome, this.textures);
@@ -796,19 +745,31 @@ export class CastleCannonGame {
 
     this.ammo[this.selectedAmmo]--;
     this.shotsFired++;
-    this.cannonRecoil = this.selectedAmmo === 'mega' ? 1.35 : 1.0;
-    this.shakeScreen(this.selectedAmmo === 'mega' ? 0.28 : 0.16, 0.16);
-    this.sound.playCannonFire(this.selectedAmmo);
+    const p = this.cannonSpec ? this.cannonSpec.progress : 0;
+    this.cannonRecoil = (this.selectedAmmo === 'mega' ? 1.35 : 1.0) * (1 + p * 0.2);
+    this.shakeScreen((this.selectedAmmo === 'mega' ? 0.28 : 0.16) * (1 + p * 0.28), 0.16 + p * 0.06);
+    this.sound.playCannonFire(this.selectedAmmo, this.currentLevel);
 
-    const speed = AMMO_SPEED[this.selectedAmmo] || 24.5;
+    const speed = this.getAmmoLaunchSpeed(this.selectedAmmo);
     const { muzzle, vel } = this.computeLaunchVelocity(this.aimTarget, speed);
 
-    // Muzzle Flash + Smoke Ring
+    // Realistic Multi-Stage Muzzle Flash + Black-Powder Smoke Cloud
     this.muzzleLight.position.copy(muzzle);
-    this.muzzleLight.intensity = this.selectedAmmo === 'mega' ? 14.0 : 9.0;
+    this.muzzleLight.intensity = (this.selectedAmmo === 'mega' ? 15.0 : 10.0) + p * 5.0;
     const flashCol = this.selectedAmmo === 'mega' ? 0xc86bff : this.selectedAmmo === 'cluster' ? 0x35e67f : 0xffaa33;
-    this.spawnBurstParticles(muzzle, flashCol, 14, 5.5, 0.35, 0.22);
-    this.spawnBurstParticles(muzzle, 0xd8d8d8, 10, 3.2, 0.65, 0.32);
+    this.spawnBurstParticles(muzzle, 0xfff3c2, 10 + Math.floor(p * 8), 6.2, 0.22, 0.2 + p * 0.08);
+    this.spawnBurstParticles(muzzle, flashCol, 14 + Math.floor(p * 10), 6.5, 0.38, 0.22 + p * 0.06);
+    this.spawnBurstParticles(muzzle, 0xb8bec8, 12 + Math.floor(p * 8), 3.4, 0.78, 0.34 + p * 0.1);
+
+    // Side muzzle-brake shock puffs on heavy steel/imperial cannons (Levels 21+)
+    if (this.cannonSpec && this.cannonSpec.hasMuzzleBrake) {
+      for (const side of [-1, 1]) {
+        const ventPos = new THREE.Vector3(side * 0.45, 0, this.cannonMuzzleLocalZ + 0.32);
+        this.cannonBarrelGroup.localToWorld(ventPos);
+        this.spawnBurstParticles(ventPos, flashCol, 6, 4.2, 0.24, 0.14);
+        this.spawnBurstParticles(ventPos, 0x9aa2ad, 5, 2.8, 0.52, 0.22);
+      }
+    }
 
     if (this.selectedAmmo === 'triple') {
       const spreads = [-0.11, 0, 0.11];
@@ -887,8 +848,9 @@ export class CastleCannonGame {
     this.vfxGroup.add(mesh);
 
     const masses = { standard: 6.8, bomb: 7.6, triple: 5.0, cluster: 6.2, bomblet: 3.2, mega: 10.5 };
+    const massScale = this.cannonSpec ? this.cannonSpec.massBonus : 1.0;
     const body = new CANNON.Body({
-      mass: masses[ammoType] || 6.8,
+      mass: (masses[ammoType] || 6.8) * massScale,
       material: this.defaultPhysMat,
       linearDamping: 0.02,
     });
@@ -1168,6 +1130,7 @@ export class CastleCannonGame {
       nameAr: this.levelData.nameAr,
       nameEn: this.levelData.nameEn,
       biome: BIOMES[this.levelData.biome],
+      cannonSpec: this.cannonSpec,
       ammo: { ...this.ammo },
       totalAmmo: this.getTotalAmmo(),
       selectedAmmo: this.selectedAmmo,
@@ -1292,11 +1255,41 @@ export class CastleCannonGame {
       sw.mesh.material.opacity = (1 - f) * 0.88;
     }
 
-    // Cannon Recoil & Muzzle Flash Decay
+    // Realistic Cannon Recoil: barrel slide + carriage kickback + spoked wheel rotation!
     if (this.cannonRecoil > 0) {
-      this.cannonRecoil = Math.max(0, this.cannonRecoil - rawDt * 4.2);
-      this.cannonBarrelGroup.position.z = Math.sin(this.cannonRecoil * Math.PI) * 0.48;
+      this.cannonRecoil = Math.max(0, this.cannonRecoil - rawDt * 3.6);
+      const kick = Math.sin(Math.min(1, this.cannonRecoil) * Math.PI);
+      this.cannonBarrelGroup.position.z = kick * 0.52;
+      if (this.cannonCarriage) {
+        const rollZ = kick * 0.24;
+        this.cannonCarriage.position.z = rollZ;
+        this.cannonCarriage.rotation.x = kick * 0.065;
+        const wheelR = this.cannonSpec ? this.cannonSpec.wheelRadius : 0.55;
+        const wheelRot = rollZ / Math.max(0.3, wheelR);
+        for (const w of this.cannonWheels) {
+          w.rotation.x = wheelRot;
+        }
+      }
+    } else if (this.cannonCarriage && this.cannonCarriage.position.z !== 0) {
+      this.cannonBarrelGroup.position.z = 0;
+      this.cannonCarriage.position.z = 0;
+      this.cannonCarriage.rotation.x = 0;
+      for (const w of this.cannonWheels) w.rotation.x = 0;
     }
+
+    // Live Flickering Fuse Spark (Levels 1..20) & Pulsing Molten Power Rings (Levels 30..50)
+    if (this.cannonFuseSpark) {
+      const f = 0.78 + 0.42 * Math.sin(now * 0.028) + 0.15 * Math.cos(now * 0.067);
+      this.cannonFuseSpark.scale.setScalar(f);
+    }
+    if (this.cannonGlowMeshes && this.cannonGlowMeshes.length > 0) {
+      const pulse = 1.15 + 0.55 * Math.sin(now * 0.0065);
+      const mat = this.cannonGlowMeshes[0].material;
+      if (mat && mat.emissiveIntensity !== undefined) {
+        mat.emissiveIntensity = pulse;
+      }
+    }
+
     if (this.muzzleLight.intensity > 0) {
       this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - rawDt * 38);
     }

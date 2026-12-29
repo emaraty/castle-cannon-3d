@@ -228,24 +228,49 @@ export class SoundManager {
     src.start(now);
   }
 
-  playCannonFire(type = 'standard') {
+  playCannonFire(type = 'standard', level = 1) {
     this.unlock();
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
+    const p = Math.max(0, Math.min(1, ((level || 1) - 1) / 49));
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = type === 'mega' ? 'sawtooth' : 'sine';
-    const startHz = type === 'mega' ? 120 : type === 'bomb' ? 140 : 175;
-    osc.frequency.setValueAtTime(startHz, now);
-    osc.frequency.exponentialRampToValueAtTime(30, now + 0.36);
-    gain.gain.setValueAtTime(type === 'mega' ? 0.5 : 0.44, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-    osc.connect(gain).connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.42);
+    osc.type = type === 'mega' || level >= 35 ? 'sawtooth' : 'sine';
+    const baseHz = type === 'mega' ? 115 : type === 'bomb' ? 135 : 178;
+    const startHz = baseHz * (1 - p * 0.28); // Deeper heavier cannon boom on higher levels
+    const endHz = Math.max(20, 32 - p * 10);
+    const dur = 0.36 + p * 0.16;
 
-    this.playNoiseBurst(0.32, type === 'mega' ? 750 : 950, 0.34);
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(endHz, now + dur);
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900 - p * 260, now);
+
+    gain.gain.setValueAtTime((type === 'mega' ? 0.5 : 0.42) + p * 0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.05);
+    osc.connect(lp).connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.07);
+
+    // Gunpowder crack + heavy siege rumble
+    this.playNoiseBurst(0.28 + p * 0.18, (type === 'mega' ? 700 : 1020) - p * 260, 0.3 + p * 0.14);
+
+    // Metallic breech / recoil clank on forged steel & imperial cannons (Levels 21+)
+    if (level >= 21) {
+      const clank = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      clank.type = 'triangle';
+      clank.frequency.setValueAtTime(520 - p * 140, now + 0.03);
+      clank.frequency.exponentialRampToValueAtTime(140, now + 0.16);
+      cg.gain.setValueAtTime(0.11, now + 0.03);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      clank.connect(cg).connect(this.ctx.destination);
+      clank.start(now + 0.03);
+      clank.stop(now + 0.18);
+    }
   }
 
   playClusterSplit() {
