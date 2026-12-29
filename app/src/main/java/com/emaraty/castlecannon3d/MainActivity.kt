@@ -2,13 +2,18 @@ package com.emaraty.castlecannon3d
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -21,6 +26,27 @@ class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private val host = "castlecannon.local"
+
+    private inner class HapticBridge {
+        @JavascriptInterface
+        fun vibrate(durationMs: Int, amplitude: Int) {
+            try {
+                val dur = durationMs.coerceIn(12, 320).toLong()
+                val amp = amplitude.coerceIn(30, 255)
+                val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    vm?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vibrator?.hasVibrator() == true) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(dur, amp))
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +79,7 @@ class MainActivity : Activity() {
                 displayZoomControls = false
             }
 
+            addJavascriptInterface(HapticBridge(), "AndroidHaptics")
             webChromeClient = WebChromeClient()
 
             webViewClient = object : WebViewClient() {

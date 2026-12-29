@@ -380,6 +380,7 @@ export class CastleCannonGame {
   }
 
   clearSceneObjects() {
+    this.matchEpoch = (this.matchEpoch || 0) + 1;
     while (this.levelGroup.children.length > 0) {
       this.levelGroup.remove(this.levelGroup.children[0]);
     }
@@ -438,6 +439,7 @@ export class CastleCannonGame {
     const groundBody = new CANNON.Body({ mass: 0, material: defaultMat });
     groundBody.addShape(new CANNON.Plane());
     groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+    groundBody.__isGround = true;
     this.world.addBody(groundBody);
 
     // Fortress Pedestal Table
@@ -512,6 +514,7 @@ export class CastleCannonGame {
     const topBody = new CANNON.Body({ mass: 0, material: this.defaultPhysMat });
     topBody.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, topThickness / 2, d / 2)));
     topBody.position.set(0, PLATFORM_TOP - topThickness / 2, 0);
+    topBody.__isGround = true;
     this.world.addBody(topBody);
   }
 
@@ -932,7 +935,7 @@ export class CastleCannonGame {
     };
     body.__record = record;
 
-    // Impact listener for shattering jars, exploding barrels, and structural crunch sounds
+    // Impact listener for shattering jars, exploding barrels, and REAL falling stone crashes + shake + haptics!
     body.addEventListener('collide', (ev) => {
       if (record.broken) return;
       const relVel = Math.abs(ev.contact.getImpactVelocityAlongNormal());
@@ -943,8 +946,30 @@ export class CastleCannonGame {
         this.shatterJar(record);
       } else if (record.type === 'barrel' && relVel > 2.35) {
         this.detonateBarrel(record);
-      } else if (relVel > 2.6) {
-        this.sound.playImpact(record.matKind === 'wood' ? 'wood' : 'stone', relVel);
+      } else if (record.matKind !== 'wood' && relVel > 2.1) {
+        const hitGround = !!(ev.body && ev.body.__isGround);
+        const isStoneBody =
+          record.type === 'stone' ||
+          record.type === 'basalt' ||
+          record.type === 'turret' ||
+          record.type === 'wall' ||
+          record.type === 'keep' ||
+          record.type === 'dome';
+
+        if (isStoneBody && (hitGround || relVel > 3.1)) {
+          // Authentic heavy falling stone crash + gravel scatter + camera shake + Android phone vibration!
+          this.sound.playStoneFall(relVel, record.body.mass);
+          const shakeMag = Math.min(0.28, (hitGround ? 0.085 : 0.055) + relVel * 0.018);
+          this.shakeScreen(shakeMag, hitGround ? 0.2 : 0.14);
+          if (hitGround && relVel > 2.6) {
+            const pPos = new THREE.Vector3(record.body.position.x, Math.max(0.15, record.body.position.y - 0.4), record.body.position.z);
+            this.spawnBurstParticles(pPos, 0xc9c0ae, 6, 3.2, 0.55, 0.22);
+          }
+        } else if (relVel > 2.5) {
+          this.sound.playImpact('stone', relVel);
+        }
+      } else if (relVel > 2.5) {
+        this.sound.playImpact('wood', relVel);
       }
     });
 
@@ -966,6 +991,7 @@ export class CastleCannonGame {
     this.cannonRecoil = (this.selectedAmmo === 'mega' ? 1.35 : 1.0) * (1 + p * 0.2);
     this.shakeScreen((this.selectedAmmo === 'mega' ? 0.28 : 0.16) * (1 + p * 0.28), 0.16 + p * 0.06);
     this.sound.playCannonFire(this.selectedAmmo, this.currentLevel);
+    this.sound.vibrate(this.selectedAmmo === 'mega' ? 95 : 42 + p * 35, this.selectedAmmo === 'mega' ? 245 : 165 + p * 60);
 
     const speed = this.getAmmoLaunchSpeed(this.selectedAmmo);
     const { muzzle, vel } = this.computeLaunchVelocity(this.aimTarget, speed);
@@ -1160,8 +1186,10 @@ export class CastleCannonGame {
     const knock = record.matKind === 'wood' ? 9.5 : 13.5;
     record.body.applyImpulse(new CANNON.Vec3(dir.x * knock, 1.8, dir.z * knock));
 
-    // Swap material texture to visibly CRACKED (Stage 1) or HEAVILY FRACTURED (Stage 2)!
-    const stage = record.hp === 1 && record.maxHp >= 3 ? 2 : 1;
+    // Swap material texture progressively across 1..5 hits (Stage 1 -> Stage 2 -> Critical Glowing Fracture!)
+    const dmgRatio = 1 - record.hp / Math.max(1, record.maxHp);
+    const stage = dmgRatio >= 0.45 ? 2 : 1;
+    const critical = record.hp === 1 && record.maxHp >= 4;
     const crackMap =
       record.matKind === 'basalt'
         ? stage >= 2
@@ -1177,18 +1205,23 @@ export class CastleCannonGame {
               : this.textures.stoneCrack1
             : null;
 
-    if (crackMap && record.damageMats) {
+    if (record.damageMats) {
       for (const m of record.damageMats) {
-        m.map = crackMap;
+        if (crackMap) m.map = crackMap;
+        if (critical && m.emissive) {
+          m.emissive.setHex(0x6b2808);
+          m.emissiveIntensity = 0.48;
+        }
         m.needsUpdate = true;
       }
     }
 
-    // Rubble chips + dust burst + screen micro-shake for crunchy multi-hit feedback!
+    // Rubble chips + dust burst + tactile stone crunch shake & phone vibration!
     const chipCol = record.matKind === 'wood' ? 0xb4783e : record.matKind === 'basalt' ? 0x52586a : 0xc6a97a;
     this.spawnBurstParticles(impactPos || bp, chipCol, 10, 6.2, 0.52, 0.14);
     this.spawnBurstParticles(impactPos || bp, 0xc8c2b4, 6, 3.2, 0.58, 0.22);
-    this.shakeScreen(0.11, 0.12);
+    this.shakeScreen(0.13, 0.14);
+    this.sound.vibrate(38, 155);
     this.score += 60;
   }
 
@@ -1201,12 +1234,17 @@ export class CastleCannonGame {
     this.levelGroup.remove(record.mesh);
     this.queueRemoveBody(record.body);
 
-    // Dramatic 3D Stone/Wood Rubble Shatter + Dust Cloud!
+    // Dramatic 3D Stone/Wood Rubble Shatter + Dust Cloud + Real Stone Collapse Audio & Vibration!
     const rubbleCol = record.matKind === 'wood' ? 0xa86b35 : record.matKind === 'basalt' ? 0x4b5163 : 0xbba484;
-    this.spawnBurstParticles(bp, rubbleCol, 16, 8.2, 0.78, 0.22);
-    this.spawnBurstParticles(bp, 0xd4cfc2, 10, 4.4, 0.82, 0.34);
-    this.sound.playImpact(record.matKind === 'wood' ? 'wood' : 'stone', 11);
-    this.shakeScreen(0.19, 0.18);
+    this.spawnBurstParticles(bp, rubbleCol, 18, 8.4, 0.82, 0.22);
+    this.spawnBurstParticles(bp, 0xd4cfc2, 12, 4.6, 0.86, 0.36);
+    if (record.matKind === 'wood') {
+      this.sound.playImpact('wood', 10);
+      this.sound.vibrate(52, 175);
+    } else {
+      this.sound.playStoneShatter(record.maxHp >= 4);
+    }
+    this.shakeScreen(record.maxHp >= 4 ? 0.28 : 0.21, 0.22);
     this.score += 120;
 
     // Trigger Structural Collapse Cascade: overlying blocks lose support and tumble realistically!
@@ -1313,6 +1351,7 @@ export class CastleCannonGame {
   triggerExplosion(center, radius, forceMag, coreColor = 0xff6e1a, blastDmg = 2) {
     this.sound.playExplosion();
     this.shakeScreen(radius > 7 ? 0.65 : 0.45, radius > 7 ? 0.55 : 0.42);
+    this.sound.vibrate(radius > 7 ? 175 : 105, 255);
 
     // Expanding Shockwave Ring
     const ring = new THREE.Mesh(
@@ -1379,15 +1418,16 @@ export class CastleCannonGame {
       this.damageStructureBlock(db.rec, db.dmg, db.bp, db.dir);
     }
 
-    // Stagger chain reactions slightly for dramatic cascade!
+    // Stagger chain reactions slightly for dramatic cascade (guarded by matchEpoch!)
+    const epoch = this.matchEpoch || 0;
     chainJars.forEach((j, idx) => {
       setTimeout(() => {
-        if (!j.broken) this.shatterJar(j);
+        if (epoch === this.matchEpoch && !j.broken) this.shatterJar(j);
       }, 60 + idx * 45);
     });
     chainBarrels.forEach((b, idx) => {
       setTimeout(() => {
-        if (!b.broken) this.detonateBarrel(b);
+        if (epoch === this.matchEpoch && !b.broken) this.detonateBarrel(b);
       }, 140 + idx * 80);
     });
   }

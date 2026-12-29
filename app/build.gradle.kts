@@ -13,8 +13,8 @@ android {
         applicationId = "com.emaraty.castlecannon3d"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "3.1.0"
+        versionCode = 5
+        versionName = "3.2.0"
     }
 
     signingConfigs {

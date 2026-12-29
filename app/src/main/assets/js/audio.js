@@ -310,38 +310,135 @@ export class SoundManager {
     this.playNoiseBurst(0.88, 520, 0.48);
   }
 
+  vibrate(durationMs = 35, amplitude = 150) {
+    const nowMs = performance.now();
+    if (nowMs - (this.lastVibeTime || 0) < 55) return;
+    this.lastVibeTime = nowMs;
+    try {
+      if (window.AndroidHaptics && typeof window.AndroidHaptics.vibrate === 'function') {
+        window.AndroidHaptics.vibrate(Math.round(durationMs), Math.round(amplitude));
+      } else if (navigator.vibrate) {
+        navigator.vibrate(Math.round(durationMs));
+      }
+    } catch (_) {}
+  }
+
+  // Synthesize realistic dry stone/granite body + earth thud + tumbling gravel pebbles!
+  _playStoneAcoustic(intensity = 1.0, withGravel = true, deepCrash = false) {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const vol = Math.min(0.46, 0.12 + intensity * 0.042);
+
+    // 1. Heavy Earth / Stone Slab Sub-Bass Thud (organic weight)
+    const thud = this.ctx.createOscillator();
+    const thudG = this.ctx.createGain();
+    const thudLp = this.ctx.createBiquadFilter();
+    thud.type = 'triangle';
+    const baseHz = (deepCrash ? 66 : 84) + Math.random() * 18;
+    thud.frequency.setValueAtTime(baseHz, now);
+    thud.frequency.exponentialRampToValueAtTime(24, now + (deepCrash ? 0.24 : 0.15));
+    thudLp.type = 'lowpass';
+    thudLp.frequency.setValueAtTime(160, now);
+    thudG.gain.setValueAtTime(vol * (deepCrash ? 1.35 : 1.0), now);
+    thudG.gain.exponentialRampToValueAtTime(0.001, now + (deepCrash ? 0.26 : 0.16));
+    thud.connect(thudLp).connect(thudG).connect(this.ctx.destination);
+    thud.start(now);
+    thud.stop(now + (deepCrash ? 0.28 : 0.18));
+
+    // 2. Dry Granite / Sandstone Clack Resonance (two coupled rock modal bandpass bursts)
+    const modes = [
+      { freq: 245 + Math.random() * 90, q: 2.8, dur: 0.12, gain: vol * 0.95 },
+      { freq: 620 + Math.random() * 240, q: 3.4, dur: 0.075, gain: vol * 0.55 },
+    ];
+    for (const m of modes) {
+      const bufSize = Math.max(1, Math.floor(this.ctx.sampleRate * m.dur));
+      const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        // Sharp rock transient attack followed by rapid natural stone damping
+        const env = Math.pow(1 - i / bufSize, 2.2);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(m.freq, now);
+      bp.Q.setValueAtTime(m.q, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(m.gain, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + m.dur);
+      src.connect(bp).connect(g).connect(this.ctx.destination);
+      src.start(now);
+    }
+
+    // 3. Cascading Pebbles, Crushed Mortar & Rolling Stone Grit (4-6 tiny staggered rock clicks!)
+    if (withGravel) {
+      const pebbleCount = deepCrash ? 6 : 3;
+      for (let p = 0; p < pebbleCount; p++) {
+        const delay = 0.045 + p * (0.032 + Math.random() * 0.028);
+        const dur = 0.03 + Math.random() * 0.025;
+        const bufSize = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.25));
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(1100 + Math.random() * 1450, now + delay);
+        hp.Q.setValueAtTime(2.2, now + delay);
+        const g = this.ctx.createGain();
+        const pVol = vol * (0.34 - p * 0.04) * (0.7 + Math.random() * 0.5);
+        g.gain.setValueAtTime(Math.max(0.015, pVol), now + delay);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + delay + dur);
+        src.connect(hp).connect(g).connect(this.ctx.destination);
+        src.start(now + delay);
+      }
+    }
+  }
+
+  playStoneFall(strength = 4, mass = 2) {
+    const nowMs = performance.now();
+    if (nowMs - this.lastImpactTime < 65) return;
+    this.lastImpactTime = nowMs;
+    const weight = Math.min(10, strength * (0.65 + Math.min(2.5, mass * 0.22)));
+    this._playStoneAcoustic(weight, true, weight >= 4.2);
+    if (weight >= 2.8) {
+      this.vibrate(Math.min(115, 28 + weight * 10), Math.min(245, 110 + weight * 18));
+    }
+  }
+
+  playStoneShatter(heavy = false) {
+    this._playStoneAcoustic(heavy ? 9.5 : 6.8, true, true);
+    this.vibrate(heavy ? 120 : 75, heavy ? 250 : 195);
+  }
+
   playImpact(material = 'stone', strength = 1) {
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
     const nowMs = performance.now();
-    if (nowMs - this.lastImpactTime < 55) return;
+    if (nowMs - this.lastImpactTime < 58) return;
     this.lastImpactTime = nowMs;
 
-    const vol = Math.min(0.28, 0.05 + strength * 0.025);
+    const vol = Math.min(0.32, 0.06 + strength * 0.028);
     const now = this.ctx.currentTime;
 
     if (material === 'wood') {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(220 + Math.random() * 110, now);
-      osc.frequency.exponentialRampToValueAtTime(85, now + 0.09);
+      osc.frequency.setValueAtTime(210 + Math.random() * 95, now);
+      osc.frequency.exponentialRampToValueAtTime(78, now + 0.095);
       g.gain.setValueAtTime(vol, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
       osc.connect(g).connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.11);
+      osc.stop(now + 0.12);
+      this.playNoiseBurst(0.06, 820, vol * 0.45, true);
     } else {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(110 + Math.random() * 40, now);
-      osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
-      g.gain.setValueAtTime(vol * 1.15, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      osc.connect(g).connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.16);
-      this.playNoiseBurst(0.11, 520, vol * 0.7);
+      this._playStoneAcoustic(strength, strength >= 3.8, strength >= 6.5);
     }
   }
 
