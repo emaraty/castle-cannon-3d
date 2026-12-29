@@ -639,5 +639,90 @@ export function createTextureLibrary() {
     lib.metalEnvMap = envTex;
   }
 
+  // 17. Multi-Stage Structural Fracture / Crack Textures (Hit 1 = Cracked, Hit 2 = Heavy Fractures!)
+  {
+    const drawCracks = (ctx, severity, seed) => {
+      const rand = seededRand(seed);
+      const branches = severity === 1 ? 6 : 13;
+      for (let b = 0; b < branches; b++) {
+        let x = 90 + rand() * 332;
+        let y = 70 + rand() * 372;
+        // Glowing dust/stress edge on heavy damage
+        if (severity >= 2) {
+          ctx.strokeStyle = 'rgba(255,155,60,0.45)';
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          let gx = x, gy = y;
+          for (let s = 0; s < 5; s++) {
+            gx += (rand() - 0.5) * 95;
+            gy += (rand() - 0.5) * 95;
+            ctx.lineTo(gx, gy);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = severity === 1 ? 'rgba(18,16,14,0.86)' : 'rgba(10,8,8,0.96)';
+        ctx.lineWidth = severity === 1 ? 5.5 : 8.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 6; s++) {
+          x += (rand() - 0.5) * 110;
+          y += (rand() - 0.5) * 110;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      // Darken damaged stone slightly
+      ctx.fillStyle = severity === 1 ? 'rgba(22,16,12,0.14)' : 'rgba(28,12,8,0.28)';
+      ctx.fillRect(0, 0, 512, 512);
+    };
+
+    const cloneWithCracks = (srcTex, severity, seed) => {
+      const { c, ctx } = makeCanvas(512, 512);
+      ctx.drawImage(srcTex.image, 0, 0, 512, 512);
+      drawCracks(ctx, severity, seed);
+      return finalizeTexture(c, 1, 1, true);
+    };
+
+    lib.sandstoneCrack1 = cloneWithCracks(lib.sandstoneMap, 1, 1701);
+    lib.sandstoneCrack2 = cloneWithCracks(lib.sandstoneMap, 2, 1702);
+    lib.stoneCrack1 = cloneWithCracks(lib.stoneMap, 1, 1703);
+    lib.stoneCrack2 = cloneWithCracks(lib.stoneMap, 2, 1704);
+    lib.basaltCrack1 = cloneWithCracks(lib.basaltMap, 1, 1705);
+    lib.basaltCrack2 = cloneWithCracks(lib.basaltMap, 2, 1706);
+  }
+
+  // 18. Royal Arabian Fortress War Pennant Texture (Crimson & Gold Crescent/Diamond)
+  {
+    const { c, ctx } = makeCanvas(256, 128);
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, '#9e1924');
+    grad.addColorStop(0.55, '#c9232f');
+    grad.addColorStop(1, '#7a111a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+
+    // Gold border trim
+    ctx.fillStyle = '#f2c144';
+    ctx.fillRect(0, 0, 256, 12);
+    ctx.fillRect(0, 116, 256, 12);
+
+    // Golden 8-point star emblem in center
+    ctx.save();
+    ctx.translate(105, 64);
+    ctx.fillStyle = '#ffd966';
+    for (let r = 0; r < 2; r++) {
+      ctx.save();
+      ctx.rotate(r * (Math.PI / 4));
+      ctx.fillRect(-20, -20, 40, 40);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    lib.castleBannerMap = finalizeTexture(c, 1, 1, true);
+  }
+
   return lib;
 }

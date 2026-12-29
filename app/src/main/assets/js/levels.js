@@ -1,5 +1,7 @@
 // 50 Levels x 5 Matches = 250 Deterministic 3D Arabian Castle Battles
-// Progressive 5-Explosive Unlock System + Hard Mode & Changing Target Archetypes from Level 25 to 50
+// Progressive 5-Explosive Unlock System + Multi-Hit Collapsible Structures
+// Levels 1-24: 1-2 hits to collapse structures
+// Levels 25-50 (Hard Mode): 2-3 hits to shatter & collapse Castles, Fortresses, Citadels & Keeps!
 
 export const PLATFORM_TOP = 2.2;
 export const TOTAL_LEVELS = 50;
@@ -16,15 +18,20 @@ export const AMMO_UNLOCK_LEVEL = {
 export const STRUCTURE_TYPES = {
   gate: { id: 'gate', nameAr: 'بوابة', nameEn: 'Gatehouse' },
   tower: { id: 'tower', nameAr: 'برج', nameEn: 'Watchtower' },
-  castle: { id: 'castle', nameAr: 'قلعة', nameEn: 'Grand Castle' },
-  fortress: { id: 'fortress', nameAr: 'حصن', nameEn: 'Armored Fortress' },
   bridge: { id: 'bridge', nameAr: 'جسر حربي', nameEn: 'Siege Bridge' },
-  palace: { id: 'palace', nameAr: 'قصر ملكي', nameEn: 'Royal Palace' },
-  stronghold: { id: 'stronghold', nameAr: 'معقل محصن', nameEn: 'Twin Stronghold' },
+  castle: { id: 'castle', nameAr: 'قلعة كبرى', nameEn: 'Grand Castle' },
+  fortress: { id: 'fortress', nameAr: 'حصن مدرّع', nameEn: 'Armored Fortress' },
+  citadel: { id: 'citadel', nameAr: 'قلعة جبلية', nameEn: 'Imperial Citadel' },
+  stronghold: { id: 'stronghold', nameAr: 'معقل محصّن', nameEn: 'Twin Stronghold' },
+  palace: { id: 'palace', nameAr: 'قصر القلعة', nameEn: 'Fortress Palace' },
+  bastion: { id: 'bastion', nameAr: 'برج الحصن', nameEn: 'Fortress Bastion' },
 };
 
-const HARD_ROTATION = ['tower', 'castle', 'fortress', 'bridge', 'palace', 'stronghold'];
+// Levels 1..24: approachable gates, watchtowers, siege bridges & early castles (1-2 hits to topple!)
 const EARLY_ROTATION = ['gate', 'tower', 'bridge', 'castle'];
+
+// Levels 25..50: 100% authentic Castles, Fortresses, Citadels, Strongholds, Palaces & Bastions (2-3 hits!)
+const HARD_ROTATION = ['castle', 'fortress', 'citadel', 'stronghold', 'palace', 'bastion'];
 
 function seeded(seed) {
   let s = (seed * 9301 + 49297) % 233280;
@@ -34,17 +41,29 @@ function seeded(seed) {
   };
 }
 
-function stone(x, by, z, w, h, d) {
-  return { type: 'stone', x, by, z, w, h, d };
+function stone(x, by, z, w, h, d, hp = 2) {
+  return { type: 'stone', x, by, z, w, h, d, hp };
 }
-function basalt(x, by, z, w, h, d) {
-  return { type: 'basalt', x, by, z, w, h, d };
+function basalt(x, by, z, w, h, d, hp = 3) {
+  return { type: 'basalt', x, by, z, w, h, d, hp };
 }
-function plank(x, by, z, w, h, d) {
-  return { type: 'plank', x, by, z, w, h, d };
+function plank(x, by, z, w, h, d, hp = 1) {
+  return { type: 'plank', x, by, z, w, h, d, hp };
 }
-function log(x, by, z, r = 0.4, len = 2.6, axis = 'z') {
-  return { type: 'log', x, by, z, r, len, axis };
+function log(x, by, z, r = 0.4, len = 2.6, axis = 'z', hp = 1) {
+  return { type: 'log', x, by, z, r, len, axis, hp };
+}
+function turret(x, by, z, r = 0.62, h = 2.5, dark = false, hp = 3) {
+  return { type: 'turret', x, by, z, r, h, dark, hp };
+}
+function wall(x, by, z, w = 2.4, h = 1.6, d = 0.72, dark = false, isGate = false, hp = 2) {
+  return { type: 'wall', x, by, z, w, h, d, dark, isGate, hp };
+}
+function keep(x, by, z, w = 1.65, h = 2.3, d = 1.25, dark = true, hp = 3) {
+  return { type: 'keep', x, by, z, w, h, d, dark, hp };
+}
+function flag(x, by, z) {
+  return { type: 'flag', x, by, z, hp: 1 };
 }
 function jar(x, by, z, color = 'ruby') {
   return { type: 'jar', x, by, z, color };
@@ -53,7 +72,7 @@ function barrel(x, by, z) {
   return { type: 'barrel', x, by, z };
 }
 function dome(x, by, z, r = 0.72) {
-  return { type: 'dome', x, by, z, r };
+  return { type: 'dome', x, by, z, r, hp: 1 };
 }
 
 function pickColor(rand, biome) {
@@ -83,10 +102,8 @@ export function getNewlyUnlockedAmmo(levelNum) {
 export function getLevelMeta(levelNum) {
   const lvl = Math.max(1, Math.min(TOTAL_LEVELS, levelNum));
   const hardMode = lvl >= 25;
-  // Cycle through the 5 biomes every 5 levels (1-5, 6-10, 11-15, 16-20, 21-25, then elite cycle 26-50)
   const biome = Math.floor((lvl - 1) / 5) % 5;
 
-  // From Level 25+, EVERY level changes target archetype (tower -> castle -> fortress -> bridge -> palace -> stronghold)
   const structKey = hardMode
     ? HARD_ROTATION[(lvl - 25) % HARD_ROTATION.length]
     : EARLY_ROTATION[Math.floor((lvl - 1) / 2) % EARLY_ROTATION.length];
@@ -104,46 +121,41 @@ export function getLevelMeta(levelNum) {
 }
 
 function computeAmmoBudget(lvl, matchNum, hardMode) {
-  // Levels 1-4: strictly 1 explosive type (Iron Cannonball only!)
-  // Level 5+: Fire Bomb unlocks
-  // Level 12+: Triple Scatter unlocks
-  // Level 20+: Cluster Bomblets unlock
-  // Level 28+: Seismic Mega-Nova unlocks
+  // Generous tactical siege budget for 1-2 hit collapses (Lv1-24) and 2-3 hit castle sieges (Lv25-50)
   const ammo = {
-    standard: hardMode ? 4 + (matchNum >= 4 ? 1 : 0) : 5 + (lvl <= 4 ? 1 : 0),
-    bomb: lvl >= AMMO_UNLOCK_LEVEL.bomb ? (hardMode ? 2 : 1 + (matchNum >= 4 ? 1 : 0)) : 0,
+    standard: hardMode ? 6 + (matchNum >= 4 ? 1 : 0) : 6 + (lvl <= 4 ? 1 : 0),
+    bomb: lvl >= AMMO_UNLOCK_LEVEL.bomb ? (hardMode ? 2 + (matchNum >= 3 ? 1 : 0) : 2) : 0,
     triple: lvl >= AMMO_UNLOCK_LEVEL.triple ? (hardMode ? 2 : 1) : 0,
     cluster: lvl >= AMMO_UNLOCK_LEVEL.cluster ? (hardMode ? 2 : 1) : 0,
     mega: lvl >= AMMO_UNLOCK_LEVEL.mega ? (matchNum >= 3 ? 2 : 1) : 0,
   };
 
-  // Extra slight pressure on final elite levels 40-50
-  if (lvl >= 40 && matchNum <= 3) {
-    ammo.standard = Math.max(3, ammo.standard - 1);
+  if (lvl >= 42 && matchNum <= 2) {
+    ammo.standard = Math.max(5, ammo.standard - 1);
   }
   return ammo;
 }
 
-// ---------- MATHEMATICALLY STACKED 3D ARCHITECTURAL BUILDERS ----------
+// ---------- MATHEMATICALLY STACKED 3D CASTLE & FORTRESS BUILDERS ----------
 
 function buildGate(lvl, match, biome, rand, hard) {
+  // Levels 1-24 Gatehouse (1-2 hits to collapse entire gate!)
   const pieces = [];
-  const matFn = hard ? basalt : stone;
-  const span = 1.65 + (match % 3) * 0.25;
-  const h1 = 2.0 + (match % 2) * 0.3;
+  const hpMain = lvl <= 3 ? 1 : 2;
+  const span = 1.65 + (match % 3) * 0.22;
+  const h1 = 2.0 + (match % 2) * 0.25;
 
-  // Optional rolling log foundation on matches 3 & 5
   let y0 = 0;
   if (match === 3 || match === 5) {
     for (let lx = -1.6; lx <= 1.61; lx += 1.06) {
-      pieces.push(log(lx, 0, 0, 0.4, 2.5, 'z'));
+      pieces.push(log(lx, 0, 0, 0.4, 2.5, 'z', 1));
     }
-    pieces.push(plank(0, 0.8, 0, 4.8, 0.32, 2.2));
+    pieces.push(plank(0, 0.8, 0, 4.8, 0.32, 2.2, 1));
     y0 = 1.12;
   }
 
-  pieces.push(matFn(-span, y0, 0, 0.82, h1, 0.92));
-  pieces.push(matFn(span, y0, 0, 0.82, h1, 0.92));
+  pieces.push(stone(-span, y0, 0, 0.82, h1, 0.92, hpMain));
+  pieces.push(stone(span, y0, 0, 0.82, h1, 0.92, hpMain));
 
   if (match >= 2) {
     pieces.push(barrel(0, y0, 0));
@@ -154,46 +166,49 @@ function buildGate(lvl, match, biome, rand, hard) {
   }
 
   const deckY = y0 + h1;
-  pieces.push(plank(0, deckY, 0, span * 2 + 1.3, 0.34, 1.3));
+  pieces.push(plank(0, deckY, 0, span * 2 + 1.35, 0.34, 1.3, 1));
   const y1 = deckY + 0.34;
 
   pieces.push(jar(-span * 0.72, y1, 0, pickColor(rand, biome)));
   pieces.push(jar(span * 0.72, y1, 0, pickColor(rand, biome)));
 
   if (match >= 4 || lvl >= 6) {
-    pieces.push(stone(-0.95, y1, 0, 0.7, 1.65, 0.82));
-    pieces.push(stone(0.95, y1, 0, 0.7, 1.65, 0.82));
+    pieces.push(stone(-0.95, y1, 0, 0.7, 1.55, 0.82, 1));
+    pieces.push(stone(0.95, y1, 0, 0.7, 1.55, 0.82, 1));
     pieces.push(jar(0, y1, 0, pickColor(rand, biome)));
-    pieces.push(plank(0, y1 + 1.65, 0, 2.9, 0.3, 1.1));
-    pieces.push(dome(0, y1 + 1.95, 0, 0.72));
+    pieces.push(plank(0, y1 + 1.55, 0, 2.9, 0.3, 1.1, 1));
+    pieces.push(dome(0, y1 + 1.85, 0, 0.72));
+    pieces.push(flag(-1.05, y1 + 1.85, 0));
+    pieces.push(flag(1.05, y1 + 1.85, 0));
   } else {
     pieces.push(dome(0, y1, 0, 0.74));
+    pieces.push(flag(-span, y1, 0));
+    pieces.push(flag(span, y1, 0));
   }
 
   return { platformW: 8.2, platformD: 4.8, pieces };
 }
 
 function buildTower(lvl, match, biome, rand, hard) {
-  // Tall Multi-Tier Watchtower (برج)
+  // Levels 1-24 Watchtower with Castle Battlements (1-2 hits to topple!)
   const pieces = [];
-  const baseMat = hard ? basalt : stone;
-  const tiers = hard ? (match >= 4 ? 4 : 3) : match >= 3 ? 3 : 2;
-  const baseHalf = hard ? 1.8 : 1.55;
+  const hpBase = lvl <= 4 ? 1 : 2;
+  const tiers = match >= 3 ? 3 : 2;
+  const baseHalf = 1.55;
 
   let y = 0;
   for (let t = 0; t < tiers; t++) {
     const shrink = t * 0.22;
     const xOff = Math.max(0.95, baseHalf - shrink);
-    const h = 1.95 - t * 0.14;
-    const pMat = t === 0 ? baseMat : stone;
+    const h = 1.9 - t * 0.14;
+    const hp = t === 0 ? hpBase : 1;
 
-    pieces.push(pMat(-xOff, y, 0, 0.82, h, 0.95));
-    pieces.push(pMat(xOff, y, 0, 0.82, h, 0.95));
-
-    if (t === 0 && hard) {
-      // Front armored guard stones in hard mode
-      pieces.push(basalt(-0.9, 0, 1.15, 0.72, 1.55, 0.65));
-      pieces.push(basalt(0.9, 0, 1.15, 0.72, 1.55, 0.65));
+    if (t === 0 && lvl >= 6) {
+      pieces.push(turret(-xOff, y, 0, 0.5, h, false, hp));
+      pieces.push(turret(xOff, y, 0, 0.5, h, false, hp));
+    } else {
+      pieces.push(stone(-xOff, y, 0, 0.82, h, 0.95, hp));
+      pieces.push(stone(xOff, y, 0, 0.82, h, 0.95, hp));
     }
 
     if ((t + match) % 2 === 1) {
@@ -204,286 +219,369 @@ function buildTower(lvl, match, biome, rand, hard) {
       }
     } else {
       pieces.push(jar(0, y, 0, pickColor(rand, biome)));
-      if (hard && xOff > 1.2) {
-        pieces.push(jar(-xOff * 0.52, y, 0, pickColor(rand, biome)));
-        pieces.push(jar(xOff * 0.52, y, 0, pickColor(rand, biome)));
-      }
     }
 
-    pieces.push(plank(0, y + h, 0, xOff * 2 + 1.25, 0.32, 1.3));
+    pieces.push(plank(0, y + h, 0, xOff * 2 + 1.25, 0.32, 1.3, 1));
     y += h + 0.32;
   }
 
-  // Crown jars + Royal Arabian Dome
   pieces.push(jar(-1.05, y, 0, pickColor(rand, biome)));
   pieces.push(jar(1.05, y, 0, pickColor(rand, biome)));
   pieces.push(dome(0, y, 0, 0.72));
+  pieces.push(flag(0, y + 0.82, 0));
 
-  // Flanking side target jars on pedestal in hard mode
-  if (hard) {
-    pieces.push(stone(-3.1, 0, 0, 0.8, 1.6, 0.85));
-    pieces.push(jar(-3.1, 1.6, 0, pickColor(rand, biome)));
-    pieces.push(stone(3.1, 0, 0, 0.8, 1.6, 0.85));
-    pieces.push(jar(3.1, 1.6, 0, pickColor(rand, biome)));
-  }
-
-  return { platformW: hard ? 8.8 : 7.8, platformD: 5.0, pieces };
-}
-
-function buildCastle(lvl, match, biome, rand, hard) {
-  // Wide Twin-Wing Grand Castle (قلعة)
-  const pieces = [];
-  const pMat = hard ? basalt : stone;
-  const h1 = 2.25;
-
-  // 4-pillar base row
-  const xs = [-3.1, -1.15, 1.15, 3.1];
-  for (const x of xs) {
-    pieces.push(pMat(x, 0, -0.35, 0.85, h1, 1.0));
-  }
-
-  // Ground targets & barrels inside the 3 archways
-  pieces.push(jar(-2.12, 0, -0.35, pickColor(rand, biome)));
-  pieces.push(match % 2 === 0 ? barrel(0, 0, -0.35) : jar(0, 0, -0.35, pickColor(rand, biome)));
-  pieces.push(jar(2.12, 0, -0.35, pickColor(rand, biome)));
-
-  // Second level decks
-  pieces.push(plank(-2.12, h1, -0.35, 2.95, 0.34, 1.3));
-  pieces.push(plank(0, h1, -0.35, 2.25, 0.34, 1.3));
-  pieces.push(plank(2.12, h1, -0.35, 2.95, 0.34, 1.3));
-
-  const y1 = h1 + 0.34;
-  const h2 = 1.85;
-  pieces.push(stone(-2.6, y1, -0.35, 0.78, h2, 0.9));
-  pieces.push(stone(-0.9, y1, -0.35, 0.78, h2, 0.9));
-  pieces.push(stone(0.9, y1, -0.35, 0.78, h2, 0.9));
-  pieces.push(stone(2.6, y1, -0.35, 0.78, h2, 0.9));
-
-  pieces.push(barrel(-1.75, y1, -0.35));
-  pieces.push(jar(0, y1, -0.35, pickColor(rand, biome)));
-  pieces.push(barrel(1.75, y1, -0.35));
-
-  // Upper Battlements
-  const y2 = y1 + h2;
-  pieces.push(plank(-1.75, y2, -0.35, 2.65, 0.32, 1.2));
-  pieces.push(plank(1.75, y2, -0.35, 2.65, 0.32, 1.2));
-
-  const y3 = y2 + 0.32;
-  pieces.push(jar(-2.2, y3, -0.35, pickColor(rand, biome)));
-  pieces.push(jar(2.2, y3, -0.35, pickColor(rand, biome)));
-  pieces.push(dome(-1.25, y3, -0.35, 0.62));
-  pieces.push(dome(1.25, y3, -0.35, 0.62));
-
-  // Hard Mode: Front Courtyard Defense Wall + Extra Targets
-  if (hard) {
-    pieces.push(basalt(-2.2, 0, 1.15, 1.25, 1.45, 0.7));
-    pieces.push(basalt(2.2, 0, 1.15, 1.25, 1.45, 0.7));
-    pieces.push(jar(-2.2, 1.45, 1.15, pickColor(rand, biome)));
-    pieces.push(jar(2.2, 1.45, 1.15, pickColor(rand, biome)));
-    if (match >= 3) {
-      pieces.push(jar(0, 0, 1.15, pickColor(rand, biome)));
-    }
-  }
-
-  return { platformW: 9.2, platformD: 5.4, pieces };
-}
-
-function buildFortress(lvl, match, biome, rand, hard) {
-  // Heavy Armored Basalt Fortress with Front Shields & Inner Vault (حصن)
-  const pieces = [];
-
-  // Rear heavy bastion wall
-  const rx = [-3.2, -1.1, 1.1, 3.2];
-  for (const x of rx) {
-    pieces.push(basalt(x, 0, -0.85, 0.92, 2.45, 1.05));
-  }
-  pieces.push(jar(-2.15, 0, -0.85, pickColor(rand, biome)));
-  pieces.push(barrel(0, 0, -0.85));
-  pieces.push(jar(2.15, 0, -0.85, pickColor(rand, biome)));
-
-  // Front armored shield row (forces high-arc Cluster/Bomb or heavy breach shots!)
-  pieces.push(basalt(-2.6, 0, 0.95, 1.15, 1.95, 0.8));
-  pieces.push(basalt(0, 0, 0.95, 1.15, 1.95, 0.8));
-  pieces.push(basalt(2.6, 0, 0.95, 1.15, 1.95, 0.8));
-  pieces.push(jar(-1.3, 0, 0.95, pickColor(rand, biome)));
-  pieces.push(jar(1.3, 0, 0.95, pickColor(rand, biome)));
-
-  // Front parapet plank & jars
-  if (match >= 2) {
-    pieces.push(plank(-1.3, 1.95, 0.95, 3.6, 0.32, 1.0));
-    pieces.push(plank(1.3, 1.95, 0.95, 3.6, 0.32, 1.0));
-    pieces.push(jar(-2.4, 2.27, 0.95, pickColor(rand, biome)));
-    pieces.push(jar(2.4, 2.27, 0.95, pickColor(rand, biome)));
-  }
-
-  // Rear Upper Citadel Deck
-  pieces.push(plank(-2.15, 2.45, -0.85, 3.1, 0.36, 1.35));
-  pieces.push(plank(2.15, 2.45, -0.85, 3.1, 0.36, 1.35));
-
-  const y1 = 2.81;
-  pieces.push(basalt(-1.8, y1, -0.85, 0.85, 2.0, 0.95));
-  pieces.push(basalt(1.8, y1, -0.85, 0.85, 2.0, 0.95));
-  pieces.push(barrel(-0.6, y1, -0.85));
-  pieces.push(barrel(0.6, y1, -0.85));
-  pieces.push(jar(-3.0, y1, -0.85, pickColor(rand, biome)));
-  pieces.push(jar(3.0, y1, -0.85, pickColor(rand, biome)));
-
-  pieces.push(plank(0, y1 + 2.0, -0.85, 4.6, 0.34, 1.25));
-  const y2 = y1 + 2.34;
-  pieces.push(jar(-1.3, y2, -0.85, pickColor(rand, biome)));
-  pieces.push(jar(1.3, y2, -0.85, pickColor(rand, biome)));
-  pieces.push(dome(0, y2, -0.85, 0.8));
-
-  return { platformW: 9.4, platformD: 5.6, pieces };
+  return { platformW: 7.8, platformD: 5.0, pieces };
 }
 
 function buildBridge(lvl, match, biome, rand, hard) {
-  // Elevated Log & Timber Siege Bridge / Domino Viaduct (جسر حربي)
+  // Levels 1-24 Siege Bridge on Rolling Logs (1-2 hits to crash the bridge!)
   const pieces = [];
-  const pMat = hard ? basalt : stone;
+  const hpPier = lvl <= 6 ? 1 : 2;
 
-  // Rolling cedar log rollers underneath!
-  const logXs = [-2.5, -0.85, 0.85, 2.5];
-  for (const lx of logXs) {
-    pieces.push(log(lx, 0, 0, 0.44, 3.0, 'z'));
+  for (const lx of [-2.4, -0.8, 0.8, 2.4]) {
+    pieces.push(log(lx, 0, 0, 0.42, 2.9, 'z', 1));
   }
+  pieces.push(plank(0, 0.84, 0, 6.6, 0.34, 2.5, 1));
+  const y0 = 1.18;
 
-  // Main Bridge Deck on top of rolling logs
-  pieces.push(plank(0, 0.88, 0, 6.8, 0.36, 2.6));
-  const y0 = 1.24;
-
-  // Arched Bridge Piers
-  pieces.push(pMat(-2.7, y0, 0, 0.8, 2.1, 1.0));
-  pieces.push(pMat(-0.9, y0, 0, 0.8, 2.1, 1.0));
-  pieces.push(pMat(0.9, y0, 0, 0.8, 2.1, 1.0));
-  pieces.push(pMat(2.7, y0, 0, 0.8, 2.1, 1.0));
-
-  pieces.push(jar(-1.8, y0, 0.55, pickColor(rand, biome)));
-  pieces.push(barrel(0, y0, -0.45));
-  pieces.push(jar(0, y0, 0.65, pickColor(rand, biome)));
-  pieces.push(jar(1.8, y0, 0.55, pickColor(rand, biome)));
-
-  if (hard) {
-    pieces.push(barrel(-1.8, y0, -0.55));
-    pieces.push(barrel(1.8, y0, -0.55));
+  for (const x of [-2.6, -0.88, 0.88, 2.6]) {
+    pieces.push(stone(x, y0, 0, 0.78, 2.0, 0.96, hpPier));
   }
+  pieces.push(jar(-1.74, y0, 0.5, pickColor(rand, biome)));
+  pieces.push(barrel(0, y0, -0.4));
+  pieces.push(jar(0, y0, 0.6, pickColor(rand, biome)));
+  pieces.push(jar(1.74, y0, 0.5, pickColor(rand, biome)));
 
-  // Upper Viaduct Span (continuous bridge beam)
-  const y1 = y0 + 2.1;
-  pieces.push(plank(0, y1, 0, 6.4, 0.34, 1.3));
+  const y1 = y0 + 2.0;
+  pieces.push(plank(0, y1, 0, 6.3, 0.34, 1.3, 1));
   const y2 = y1 + 0.34;
 
-  pieces.push(jar(-2.5, y2, 0, pickColor(rand, biome)));
-  pieces.push(jar(-1.1, y2, 0, pickColor(rand, biome)));
-  pieces.push(jar(1.1, y2, 0, pickColor(rand, biome)));
-  pieces.push(jar(2.5, y2, 0, pickColor(rand, biome)));
+  pieces.push(jar(-2.4, y2, 0, pickColor(rand, biome)));
+  pieces.push(jar(-1.05, y2, 0, pickColor(rand, biome)));
+  pieces.push(jar(1.05, y2, 0, pickColor(rand, biome)));
+  pieces.push(jar(2.4, y2, 0, pickColor(rand, biome)));
+  pieces.push(dome(-1.75, y2, 0, 0.56));
+  pieces.push(dome(1.75, y2, 0, 0.56));
 
-  if (hard && match >= 3) {
-    pieces.push(jar(0, y2, 0, pickColor(rand, biome)));
-    pieces.push(dome(-1.8, y2, 0, 0.56));
-    pieces.push(dome(1.8, y2, 0, 0.56));
-  } else {
-    pieces.push(dome(-1.8, y2, 0, 0.58));
-    pieces.push(dome(1.8, y2, 0, 0.58));
-  }
-
-  return { platformW: 9.2, platformD: 5.4, pieces };
+  return { platformW: 9.0, platformD: 5.2, pieces };
 }
 
-function buildPalace(lvl, match, biome, rand, hard) {
-  // Grand 3-Tiered Pyramid Royal Palace (قصر ملكي)
+function buildCastle(lvl, match, biome, rand, hard) {
+  // GRAND ARABIAN CASTLE (قلعة كبرى) — Twin Round Corner Turrets + Arched Gatehouse + Battlements + War Flags!
   const pieces = [];
-  const pMat = hard ? basalt : stone;
+  const baseHp = hard ? 3 : 2;
+  const upperHp = hard ? 2 : 1;
+  const dark = hard;
+  const h1 = 2.35;
 
-  // Tier 1 (4 wide columns)
-  for (const x of [-3.3, -1.1, 1.1, 3.3]) {
-    pieces.push(pMat(x, 0, -0.4, 0.88, 2.15, 1.1));
-  }
-  pieces.push(jar(-2.2, 0, -0.4, pickColor(rand, biome)));
-  pieces.push(barrel(0, 0, -0.4));
-  pieces.push(jar(2.2, 0, -0.4, pickColor(rand, biome)));
+  // Flanking Round Crenellated Castle Turrets (Left & Right) + Inner Gate Pillars
+  pieces.push(turret(-3.25, 0, -0.25, 0.62, h1, dark, baseHp));
+  pieces.push(turret(3.25, 0, -0.25, 0.62, h1, dark, baseHp));
+  pieces.push(hard ? basalt(-1.15, 0, -0.25, 0.86, h1, 1.0, baseHp) : stone(-1.15, 0, -0.25, 0.86, h1, 1.0, baseHp));
+  pieces.push(hard ? basalt(1.15, 0, -0.25, 0.86, h1, 1.0, baseHp) : stone(1.15, 0, -0.25, 0.86, h1, 1.0, baseHp));
 
-  // Front royal steps with jars
-  pieces.push(log(-1.9, 0, 1.1, 0.4, 2.3, 'x'));
-  pieces.push(log(1.9, 0, 1.1, 0.4, 2.3, 'x'));
-  pieces.push(jar(-1.9, 0.8, 1.1, pickColor(rand, biome)));
-  pieces.push(jar(1.9, 0.8, 1.1, pickColor(rand, biome)));
-  if (hard) pieces.push(jar(0, 0, 1.1, pickColor(rand, biome)));
+  // Targets & Gunpowder inside Castle Courtyard Archways
+  pieces.push(jar(-2.2, 0, -0.25, pickColor(rand, biome)));
+  pieces.push(match % 2 === 0 ? barrel(0, 0, -0.25) : jar(0, 0, -0.25, pickColor(rand, biome)));
+  pieces.push(jar(2.2, 0, -0.25, pickColor(rand, biome)));
 
-  // Tier 1 Deck
-  pieces.push(plank(-2.2, 2.15, -0.4, 3.1, 0.34, 1.35));
-  pieces.push(plank(0, 2.15, -0.4, 2.2, 0.34, 1.35));
-  pieces.push(plank(2.2, 2.15, -0.4, 3.1, 0.34, 1.35));
+  // Rampart Walkways
+  pieces.push(plank(-2.2, h1, -0.25, 3.05, 0.34, 1.35, hard ? 2 : 1));
+  pieces.push(plank(0, h1, -0.25, 2.3, 0.34, 1.35, 1));
+  pieces.push(plank(2.2, h1, -0.25, 3.05, 0.34, 1.35, hard ? 2 : 1));
 
-  // Tier 2 (3 columns)
-  const y1 = 2.49;
-  for (const x of [-2.1, 0, 2.1]) {
-    pieces.push(stone(x, y1, -0.4, 0.82, 1.95, 1.0));
-  }
-  pieces.push(jar(-1.05, y1, -0.4, pickColor(rand, biome)));
-  pieces.push(jar(1.05, y1, -0.4, pickColor(rand, biome)));
-  if (match >= 3) {
-    pieces.push(barrel(-3.1, y1, -0.4));
-    pieces.push(barrel(3.1, y1, -0.4));
-  }
+  // Level 2: Upper Castle Keeps & Battlement Parapets
+  const y1 = h1 + 0.34;
+  const h2 = 1.9;
+  pieces.push(turret(-2.7, y1, -0.25, 0.52, h2, dark, upperHp));
+  pieces.push(stone(-0.95, y1, -0.25, 0.78, h2, 0.92, upperHp));
+  pieces.push(stone(0.95, y1, -0.25, 0.78, h2, 0.92, upperHp));
+  pieces.push(turret(2.7, y1, -0.25, 0.52, h2, dark, upperHp));
 
-  // Tier 2 Deck
-  const y2 = y1 + 1.95;
-  pieces.push(plank(0, y2, -0.4, 5.4, 0.34, 1.25));
-  const y3 = y2 + 0.34;
+  pieces.push(barrel(-1.8, y1, -0.25));
+  pieces.push(jar(0, y1, -0.25, pickColor(rand, biome)));
+  pieces.push(barrel(1.8, y1, -0.25));
 
-  // Tier 3 (Royal Dome Sanctum)
-  pieces.push(stone(-1.35, y3, -0.4, 0.72, 1.6, 0.85));
-  pieces.push(stone(1.35, y3, -0.4, 0.72, 1.6, 0.85));
-  pieces.push(jar(0, y3, -0.4, pickColor(rand, biome)));
-  pieces.push(jar(-2.2, y3, -0.4, pickColor(rand, biome)));
-  pieces.push(jar(2.2, y3, -0.4, pickColor(rand, biome)));
+  // Upper Castle Battlement Roofs
+  const y2 = y1 + h2;
+  pieces.push(plank(-1.82, y2, -0.25, 2.75, 0.32, 1.25, 1));
+  pieces.push(plank(1.82, y2, -0.25, 2.75, 0.32, 1.25, 1));
 
-  pieces.push(plank(0, y3 + 1.6, -0.4, 3.6, 0.3, 1.1));
-  pieces.push(dome(0, y3 + 1.9, -0.4, 0.85));
+  const y3 = y2 + 0.32;
+  pieces.push(jar(-2.25, y3, -0.25, pickColor(rand, biome)));
+  pieces.push(jar(2.25, y3, -0.25, pickColor(rand, biome)));
+  pieces.push(dome(-1.25, y3, -0.25, 0.62));
+  pieces.push(dome(1.25, y3, -0.25, 0.62));
+  pieces.push(flag(-2.85, y3, -0.25));
+  pieces.push(flag(2.85, y3, -0.25));
 
-  return { platformW: 9.6, platformD: 5.6, pieces };
-}
-
-function buildStronghold(lvl, match, biome, rand, hard) {
-  // Dual Connected Fortified Keeps with Domino Skybridge (معقل محصن)
-  const pieces = [];
-  const pMat = hard ? basalt : stone;
-
-  for (const side of [-1, 1]) {
-    const cx = side * 2.45;
-    pieces.push(pMat(cx - 0.9, 0, -0.25, 0.82, 2.35, 1.05));
-    pieces.push(pMat(cx + 0.9, 0, -0.25, 0.82, 2.35, 1.05));
-    pieces.push(jar(cx, 0, -0.25, pickColor(rand, biome)));
-    pieces.push(plank(cx, 2.35, -0.25, 2.8, 0.34, 1.3));
-
-    const y1 = 2.69;
-    pieces.push(stone(cx - 0.85, y1, -0.25, 0.74, 1.9, 0.9));
-    pieces.push(stone(cx + 0.85, y1, -0.25, 0.74, 1.9, 0.9));
-    pieces.push(barrel(cx, y1, -0.25));
-    pieces.push(plank(cx, y1 + 1.9, -0.25, 2.65, 0.32, 1.2));
-
-    const y2 = y1 + 2.22;
-    pieces.push(jar(cx - 0.85, y2, -0.25, pickColor(rand, biome)));
-    pieces.push(jar(cx + 0.85, y2, -0.25, pickColor(rand, biome)));
-    pieces.push(dome(cx, y2, -0.25, 0.52));
-  }
-
-  // Center Skybridge + Central Powder Pillar
-  pieces.push(basalt(0, 0, -0.25, 0.9, 2.35, 1.0));
-  pieces.push(plank(0, 2.35, -0.25, 2.2, 0.34, 1.2));
-  pieces.push(jar(0, 2.69, -0.25, pickColor(rand, biome)));
+  // Hard Mode (Lv25+): Front Crenellated Castle Outer Curtain Wall + Guarded Targets!
   if (hard) {
-    pieces.push(basalt(-1.1, 0, 1.15, 0.85, 1.65, 0.75));
-    pieces.push(basalt(1.1, 0, 1.15, 0.85, 1.65, 0.75));
-    pieces.push(jar(0, 0, 1.15, pickColor(rand, biome)));
-    if (match >= 4) {
-      pieces.push(jar(-1.1, 1.65, 1.15, pickColor(rand, biome)));
-      pieces.push(jar(1.1, 1.65, 1.15, pickColor(rand, biome)));
+    pieces.push(wall(-2.15, 0, 1.25, 2.1, 1.45, 0.72, true, false, 3));
+    pieces.push(wall(2.15, 0, 1.25, 2.1, 1.45, 0.72, true, false, 3));
+    pieces.push(jar(-2.15, 1.45, 1.25, pickColor(rand, biome)));
+    pieces.push(jar(2.15, 1.45, 1.25, pickColor(rand, biome)));
+    if (match >= 3) {
+      pieces.push(wall(0, 0, 1.25, 1.8, 1.3, 0.7, true, true, 2));
+      pieces.push(jar(0, 1.3, 1.25, pickColor(rand, biome)));
     }
   }
 
-  return { platformW: 9.8, platformD: 5.6, pieces };
+  return { platformW: 9.4, platformD: 5.5, pieces };
+}
+
+function buildFortress(lvl, match, biome, rand, hard) {
+  // ARMORED BASALT FORTRESS (حصن مدرّع) — Front Battlement Walls + Corner Turrets + Central Keep (2-3 hits!)
+  const pieces = [];
+
+  // Rear Heavy Bastion Pillars & Corner Turrets
+  pieces.push(turret(-3.3, 0, -0.85, 0.64, 2.5, true, 3));
+  pieces.push(basalt(-1.15, 0, -0.85, 0.94, 2.5, 1.05, 3));
+  pieces.push(basalt(1.15, 0, -0.85, 0.94, 2.5, 1.05, 3));
+  pieces.push(turret(3.3, 0, -0.85, 0.64, 2.5, true, 3));
+
+  pieces.push(jar(-2.2, 0, -0.85, pickColor(rand, biome)));
+  pieces.push(barrel(0, 0, -0.85));
+  pieces.push(jar(2.2, 0, -0.85, pickColor(rand, biome)));
+
+  // Front Armored Crenellated Fortress Wall & Gatehouse (takes 2-3 hits to breach!)
+  pieces.push(wall(-2.45, 0, 1.05, 2.05, 1.85, 0.76, true, false, 3));
+  pieces.push(wall(0, 0, 1.05, 1.9, 1.85, 0.76, true, true, 3));
+  pieces.push(wall(2.45, 0, 1.05, 2.05, 1.85, 0.76, true, false, 3));
+
+  pieces.push(jar(-1.25, 0, 0.15, pickColor(rand, biome)));
+  pieces.push(jar(1.25, 0, 0.15, pickColor(rand, biome)));
+
+  if (match >= 2) {
+    pieces.push(jar(-2.45, 1.85, 1.05, pickColor(rand, biome)));
+    pieces.push(jar(2.45, 1.85, 1.05, pickColor(rand, biome)));
+  }
+
+  // Rear Upper Fortress Rampart Deck
+  pieces.push(plank(-2.2, 2.5, -0.85, 3.15, 0.36, 1.35, 2));
+  pieces.push(plank(2.2, 2.5, -0.85, 3.15, 0.36, 1.35, 2));
+
+  const y1 = 2.86;
+  pieces.push(keep(-1.85, y1, -0.85, 1.05, 2.05, 1.05, true, 3));
+  pieces.push(keep(1.85, y1, -0.85, 1.05, 2.05, 1.05, true, 3));
+  pieces.push(barrel(-0.62, y1, -0.85));
+  pieces.push(barrel(0.62, y1, -0.85));
+  pieces.push(jar(-3.15, y1, -0.85, pickColor(rand, biome)));
+  pieces.push(jar(3.15, y1, -0.85, pickColor(rand, biome)));
+
+  pieces.push(plank(0, y1 + 2.05, -0.85, 4.7, 0.34, 1.25, 1));
+  const y2 = y1 + 2.39;
+  pieces.push(jar(-1.35, y2, -0.85, pickColor(rand, biome)));
+  pieces.push(jar(1.35, y2, -0.85, pickColor(rand, biome)));
+  pieces.push(dome(0, y2, -0.85, 0.8));
+  pieces.push(flag(-2.1, y2, -0.85));
+  pieces.push(flag(2.1, y2, -0.85));
+
+  return { platformW: 9.6, platformD: 5.7, pieces };
+}
+
+function buildCitadel(lvl, match, biome, rand, hard) {
+  // IMPERIAL CITADEL (قلعة جبلية) — Rising 3-Tier Castle Keep with 4 Turrets & Arched Walls (2-3 hits!)
+  const pieces = [];
+
+  // Tier 1: Wide Castle Base with Outer Turrets & Central Arched Gate
+  pieces.push(turret(-3.4, 0, -0.3, 0.64, 2.3, true, 3));
+  pieces.push(basalt(-1.25, 0, -0.3, 0.88, 2.3, 1.05, 3));
+  pieces.push(basalt(1.25, 0, -0.3, 0.88, 2.3, 1.05, 3));
+  pieces.push(turret(3.4, 0, -0.3, 0.64, 2.3, true, 3));
+
+  pieces.push(jar(-2.32, 0, -0.3, pickColor(rand, biome)));
+  pieces.push(barrel(0, 0, -0.3));
+  pieces.push(jar(2.32, 0, -0.3, pickColor(rand, biome)));
+
+  // Front Battlement Barbican
+  pieces.push(wall(0, 0, 1.2, 2.6, 1.5, 0.72, true, true, 3));
+  pieces.push(jar(-1.85, 0, 1.1, pickColor(rand, biome)));
+  pieces.push(jar(1.85, 0, 1.1, pickColor(rand, biome)));
+
+  // Tier 1 Rampart
+  pieces.push(plank(-2.32, 2.3, -0.3, 3.1, 0.34, 1.35, 2));
+  pieces.push(plank(0, 2.3, -0.3, 2.4, 0.34, 1.35, 2));
+  pieces.push(plank(2.32, 2.3, -0.3, 3.1, 0.34, 1.35, 2));
+
+  // Tier 2: Inner Castle Turrets & Keep
+  const y1 = 2.64;
+  pieces.push(turret(-2.2, y1, -0.3, 0.56, 2.0, true, 2));
+  pieces.push(keep(0, y1, -0.3, 1.15, 2.0, 1.0, true, 3));
+  pieces.push(turret(2.2, y1, -0.3, 0.56, 2.0, true, 2));
+  pieces.push(jar(-1.15, y1, -0.3, pickColor(rand, biome)));
+  pieces.push(jar(1.15, y1, -0.3, pickColor(rand, biome)));
+  if (match >= 3) {
+    pieces.push(barrel(-3.2, y1, -0.3));
+    pieces.push(barrel(3.2, y1, -0.3));
+  }
+
+  // Tier 2 Deck
+  const y2 = y1 + 2.0;
+  pieces.push(plank(0, y2, -0.3, 5.5, 0.34, 1.25, 1));
+  const y3 = y2 + 0.34;
+
+  // Tier 3: High Sovereign Castle Crown Keep
+  pieces.push(stone(-1.35, y3, -0.3, 0.78, 1.65, 0.9, 2));
+  pieces.push(stone(1.35, y3, -0.3, 0.78, 1.65, 0.9, 2));
+  pieces.push(jar(0, y3, -0.3, pickColor(rand, biome)));
+  pieces.push(jar(-2.35, y3, -0.3, pickColor(rand, biome)));
+  pieces.push(jar(2.35, y3, -0.3, pickColor(rand, biome)));
+
+  pieces.push(plank(0, y3 + 1.65, -0.3, 3.7, 0.3, 1.15, 1));
+  pieces.push(dome(0, y3 + 1.95, -0.3, 0.85));
+  pieces.push(flag(-1.55, y3 + 1.95, -0.3));
+  pieces.push(flag(1.55, y3 + 1.95, -0.3));
+
+  return { platformW: 9.8, platformD: 5.7, pieces };
+}
+
+function buildStronghold(lvl, match, biome, rand, hard) {
+  // TWIN FORTIFIED STRONGHOLD (معقل محصّن) — Dual Armored Keeps + Crenellated Skybridge + Front Watch-Walls
+  const pieces = [];
+
+  for (const side of [-1, 1]) {
+    const cx = side * 2.5;
+    pieces.push(turret(cx - 0.95, 0, -0.3, 0.56, 2.4, true, 3));
+    pieces.push(keep(cx + 0.95, 0, -0.3, 0.92, 2.4, 1.05, true, 3));
+    pieces.push(jar(cx, 0, -0.3, pickColor(rand, biome)));
+    pieces.push(plank(cx, 2.4, -0.3, 2.95, 0.34, 1.35, 2));
+
+    const y1 = 2.74;
+    pieces.push(stone(cx - 0.85, y1, -0.3, 0.78, 1.9, 0.95, 2));
+    pieces.push(stone(cx + 0.85, y1, -0.3, 0.78, 1.9, 0.95, 2));
+    pieces.push(barrel(cx, y1, -0.3));
+    pieces.push(plank(cx, y1 + 1.9, -0.3, 2.75, 0.32, 1.22, 1));
+
+    const y2 = y1 + 2.22;
+    pieces.push(jar(cx - 0.85, y2, -0.3, pickColor(rand, biome)));
+    pieces.push(jar(cx + 0.85, y2, -0.3, pickColor(rand, biome)));
+    pieces.push(dome(cx, y2, -0.3, 0.56));
+    pieces.push(flag(cx, y2 + 0.7, -0.3));
+  }
+
+  // Central Fortified Bridge Keep + Front Shield Battlements
+  pieces.push(wall(0, 0, -0.3, 1.85, 2.4, 0.95, true, true, 3));
+  pieces.push(plank(0, 2.4, -0.3, 2.25, 0.34, 1.2, 2));
+  pieces.push(jar(0, 2.74, -0.3, pickColor(rand, biome)));
+
+  pieces.push(wall(-1.55, 0, 1.2, 1.65, 1.55, 0.72, true, false, 3));
+  pieces.push(wall(1.55, 0, 1.2, 1.65, 1.55, 0.72, true, false, 3));
+  pieces.push(jar(0, 0, 1.2, pickColor(rand, biome)));
+  if (match >= 3) {
+    pieces.push(jar(-1.55, 1.55, 1.2, pickColor(rand, biome)));
+    pieces.push(jar(1.55, 1.55, 1.2, pickColor(rand, biome)));
+  }
+
+  return { platformW: 9.8, platformD: 5.7, pieces };
+}
+
+function buildPalace(lvl, match, biome, rand, hard) {
+  // ROYAL FORTRESS PALACE (قصر القلعة) — 4 Sandstone/Basalt Turrets + Grand Arched Halls + Twin Domes
+  const pieces = [];
+
+  // Tier 1: Grand 4-Turret Fortified Palace Hall
+  pieces.push(turret(-3.45, 0, -0.45, 0.62, 2.25, false, 3));
+  pieces.push(basalt(-1.2, 0, -0.45, 0.9, 2.25, 1.1, 3));
+  pieces.push(basalt(1.2, 0, -0.45, 0.9, 2.25, 1.1, 3));
+  pieces.push(turret(3.45, 0, -0.45, 0.62, 2.25, false, 3));
+
+  pieces.push(jar(-2.32, 0, -0.45, pickColor(rand, biome)));
+  pieces.push(barrel(0, 0, -0.45));
+  pieces.push(jar(2.32, 0, -0.45, pickColor(rand, biome)));
+
+  // Front Palace Courtyard Walls
+  pieces.push(wall(-2.05, 0, 1.15, 2.0, 1.35, 0.7, false, false, 2));
+  pieces.push(wall(2.05, 0, 1.15, 2.0, 1.35, 0.7, false, false, 2));
+  pieces.push(jar(-2.05, 1.35, 1.15, pickColor(rand, biome)));
+  pieces.push(jar(2.05, 1.35, 1.15, pickColor(rand, biome)));
+  pieces.push(jar(0, 0, 1.15, pickColor(rand, biome)));
+
+  // Tier 1 Deck
+  pieces.push(plank(-2.32, 2.25, -0.45, 3.15, 0.34, 1.35, 2));
+  pieces.push(plank(0, 2.25, -0.45, 2.35, 0.34, 1.35, 2));
+  pieces.push(plank(2.32, 2.25, -0.45, 3.15, 0.34, 1.35, 2));
+
+  // Tier 2: Upper Royal Sanctum Keeps
+  const y1 = 2.59;
+  pieces.push(keep(-2.2, y1, -0.45, 0.95, 1.95, 1.0, false, 2));
+  pieces.push(keep(0, y1, -0.45, 1.0, 1.95, 1.0, true, 3));
+  pieces.push(keep(2.2, y1, -0.45, 0.95, 1.95, 1.0, false, 2));
+  pieces.push(jar(-1.1, y1, -0.45, pickColor(rand, biome)));
+  pieces.push(jar(1.1, y1, -0.45, pickColor(rand, biome)));
+  if (match >= 3) {
+    pieces.push(barrel(-3.25, y1, -0.45));
+    pieces.push(barrel(3.25, y1, -0.45));
+  }
+
+  // Tier 2 Roof + Triple Royal Domes & Banners
+  const y2 = y1 + 1.95;
+  pieces.push(plank(0, y2, -0.45, 5.6, 0.34, 1.25, 1));
+  const y3 = y2 + 0.34;
+
+  pieces.push(turret(-2.15, y3, -0.45, 0.48, 1.5, false, 2));
+  pieces.push(turret(2.15, y3, -0.45, 0.48, 1.5, false, 2));
+  pieces.push(jar(-1.1, y3, -0.45, pickColor(rand, biome)));
+  pieces.push(jar(0, y3, -0.45, pickColor(rand, biome)));
+  pieces.push(jar(1.1, y3, -0.45, pickColor(rand, biome)));
+
+  pieces.push(plank(0, y3 + 1.5, -0.45, 5.1, 0.3, 1.1, 1));
+  pieces.push(dome(0, y3 + 1.8, -0.45, 0.86));
+  pieces.push(dome(-1.9, y3 + 1.8, -0.45, 0.54));
+  pieces.push(dome(1.9, y3 + 1.8, -0.45, 0.54));
+  pieces.push(flag(0, y3 + 2.75, -0.45));
+
+  return { platformW: 9.8, platformD: 5.7, pieces };
+}
+
+function buildBastion(lvl, match, biome, rand, hard) {
+  // FORTRESS BASTION (برج الحصن) — Colossal Armored Multi-Story Siege Keep Flanked by Battlement Wings!
+  const pieces = [];
+
+  // Heavy Central Bastion Tower (3-hit armored foundation -> collapses towering keep!)
+  pieces.push(keep(-1.75, 0, -0.25, 1.05, 2.35, 1.15, true, 3));
+  pieces.push(keep(1.75, 0, -0.25, 1.05, 2.35, 1.15, true, 3));
+  pieces.push(barrel(0, 0, -0.25));
+  pieces.push(jar(-0.85, 0, 0.35, pickColor(rand, biome)));
+  pieces.push(jar(0.85, 0, 0.35, pickColor(rand, biome)));
+
+  // Flanking Outer Watch-Turrets & Curtain Walls
+  pieces.push(turret(-3.45, 0, 0.25, 0.62, 2.15, true, 3));
+  pieces.push(turret(3.45, 0, 0.25, 0.62, 2.15, true, 3));
+  pieces.push(jar(-3.45, 2.15, 0.25, pickColor(rand, biome)));
+  pieces.push(jar(3.45, 2.15, 0.25, pickColor(rand, biome)));
+
+  // Front Armored Gate Wall
+  pieces.push(wall(0, 0, 1.25, 2.4, 1.55, 0.72, true, true, 3));
+
+  // Bastion Tier 2
+  pieces.push(plank(0, 2.35, -0.25, 4.9, 0.36, 1.4, 2));
+  const y1 = 2.71;
+  pieces.push(turret(-1.55, y1, -0.25, 0.56, 2.0, true, 2));
+  pieces.push(turret(1.55, y1, -0.25, 0.56, 2.0, true, 2));
+  pieces.push(jar(0, y1, -0.25, pickColor(rand, biome)));
+  pieces.push(jar(-2.35, y1, -0.25, pickColor(rand, biome)));
+  pieces.push(jar(2.35, y1, -0.25, pickColor(rand, biome)));
+
+  // Bastion Tier 3
+  const y2 = y1 + 2.0;
+  pieces.push(plank(0, y2, -0.25, 4.3, 0.34, 1.3, 2));
+  const y3 = y2 + 0.34;
+  pieces.push(stone(-1.25, y3, -0.25, 0.82, 1.75, 0.95, 2));
+  pieces.push(stone(1.25, y3, -0.25, 0.82, 1.75, 0.95, 2));
+  pieces.push(barrel(0, y3, -0.25));
+
+  // Crown Keep Battlement
+  const y4 = y3 + 1.75;
+  pieces.push(plank(0, y4, -0.25, 3.6, 0.32, 1.2, 1));
+  const y5 = y4 + 0.32;
+  pieces.push(jar(-1.15, y5, -0.25, pickColor(rand, biome)));
+  pieces.push(jar(1.15, y5, -0.25, pickColor(rand, biome)));
+  pieces.push(dome(0, y5, -0.25, 0.78));
+  pieces.push(flag(-1.6, y5, -0.25));
+  pieces.push(flag(1.6, y5, -0.25));
+
+  return { platformW: 9.8, platformD: 5.7, pieces };
 }
 
 export function getMatchData(levelNum, matchNum = 1) {
@@ -502,6 +600,9 @@ export function getMatchData(levelNum, matchNum = 1) {
     case 'fortress':
       built = buildFortress(meta.level, match, meta.biome, rand, meta.hardMode);
       break;
+    case 'citadel':
+      built = buildCitadel(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
     case 'bridge':
       built = buildBridge(meta.level, match, meta.biome, rand, meta.hardMode);
       break;
@@ -510,6 +611,9 @@ export function getMatchData(levelNum, matchNum = 1) {
       break;
     case 'stronghold':
       built = buildStronghold(meta.level, match, meta.biome, rand, meta.hardMode);
+      break;
+    case 'bastion':
+      built = buildBastion(meta.level, match, meta.biome, rand, meta.hardMode);
       break;
     default:
       built = buildGate(meta.level, match, meta.biome, rand, meta.hardMode);

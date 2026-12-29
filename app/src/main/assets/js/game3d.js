@@ -517,6 +517,8 @@ export class CastleCannonGame {
 
   spawnPiece(p) {
     let mesh, body, halfH = 0.5;
+    let matKind = 'stone';
+    let damageMats = [];
     const sleepConfig = {
       allowSleep: true,
       sleepSpeedLimit: 0.22,
@@ -525,44 +527,241 @@ export class CastleCannonGame {
       angularDamping: 0.18,
     };
 
+    const makeStoneMat = (dark) => {
+      if (dark) {
+        matKind = 'basalt';
+        return new THREE.MeshStandardMaterial({
+          map: this.textures.basaltMap,
+          bumpMap: this.textures.stoneBump,
+          bumpScale: 0.085,
+          roughness: 0.72,
+          metalness: 0.16,
+        });
+      }
+      const useSand = this.levelData.biome === 0;
+      matKind = useSand ? 'sandstone' : 'stone';
+      return new THREE.MeshStandardMaterial({
+        map: useSand ? this.textures.sandstoneMap : this.textures.stoneMap,
+        bumpMap: this.textures.stoneBump,
+        bumpScale: 0.09,
+        roughness: 0.8,
+        metalness: 0.06,
+      });
+    };
+
     if (p.type === 'stone' || p.type === 'basalt' || p.type === 'plank') {
       halfH = p.h / 2;
-      const mat =
-        p.type === 'plank'
-          ? new THREE.MeshStandardMaterial({
-              map: this.textures.plankMap,
-              roughness: 0.78,
-              metalness: 0.06,
-            })
-          : p.type === 'basalt'
-            ? new THREE.MeshStandardMaterial({
-                map: this.textures.basaltMap,
-                bumpMap: this.textures.stoneBump,
-                bumpScale: 0.08,
-                roughness: 0.72,
-                metalness: 0.15,
-              })
-            : new THREE.MeshStandardMaterial({
-                map: this.levelData.biome === 0 ? this.textures.sandstoneMap : this.textures.stoneMap,
-                bumpMap: this.textures.stoneBump,
-                bumpScale: 0.09,
-                roughness: 0.8,
-                metalness: 0.06,
-              });
+      let mat;
+      if (p.type === 'plank') {
+        matKind = 'wood';
+        mat = new THREE.MeshStandardMaterial({
+          map: this.textures.plankMap,
+          roughness: 0.78,
+          metalness: 0.06,
+        });
+      } else {
+        mat = makeStoneMat(p.type === 'basalt');
+      }
+      damageMats.push(mat);
 
       mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
 
-      const mass = p.type === 'plank' ? p.w * p.h * p.d * 1.1 : p.type === 'basalt' ? p.w * p.h * p.d * 2.4 : p.w * p.h * p.d * 1.8;
+      const mass = p.type === 'plank' ? p.w * p.h * p.d * 1.05 : p.type === 'basalt' ? p.w * p.h * p.d * 2.15 : p.w * p.h * p.d * 1.65;
       body = new CANNON.Body({ mass, material: this.defaultPhysMat, ...sleepConfig });
       body.addShape(new CANNON.Box(new CANNON.Vec3(p.w / 2, p.h / 2, p.d / 2)));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    } else if (p.type === 'turret') {
+      // Authentic Cylindrical Crenellated Castle Turret with Machicolations & Arrow Slits
+      const r = p.r || 0.6;
+      const h = p.h || 2.4;
+      halfH = h / 2;
+      const mat = makeStoneMat(!!p.dark);
+      damageMats.push(mat);
+      const slitMat = new THREE.MeshStandardMaterial({ color: 0x10131a, roughness: 0.9 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xd9a843, roughness: 0.42, metalness: 0.62 });
+
+      const g = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 1.04, h * 0.86, 16), mat);
+      shaft.position.y = -h * 0.07;
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      g.add(shaft);
+
+      // Overhanging Crown Collar
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.12, r * 0.96, h * 0.14, 16), mat);
+      collar.position.y = h * 0.38;
+      collar.castShadow = true;
+      g.add(collar);
+
+      // Golden Decorative Band on Hard Mode Turrets
+      if (p.dark) {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, 0.035, 8, 20), trimMat);
+        band.rotation.x = Math.PI / 2;
+        band.position.y = h * 0.31;
+        g.add(band);
+      }
+
+      // 6 Crenellated Stone Merlons around top rim
+      const merlonGeo = new THREE.BoxGeometry(r * 0.42, 0.24, r * 0.28);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const m = new THREE.Mesh(merlonGeo, mat);
+        m.position.set(Math.sin(ang) * r * 0.94, h * 0.52, Math.cos(ang) * r * 0.94);
+        m.rotation.y = ang;
+        m.castShadow = true;
+        g.add(m);
+      }
+
+      // Dark Vertical Arrow-Slit Window facing the player (+Z)
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.11, h * 0.34, 0.08), slitMat);
+      slit.position.set(0, 0.05, r * 0.96);
+      g.add(slit);
+
+      mesh = g;
+      body = new CANNON.Body({ mass: r * r * h * 4.4, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Cylinder(r, r * 1.04, h, 10));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    } else if (p.type === 'wall') {
+      // Crenellated Castle Curtain Wall with Merlons & Optional Arched Timber/Iron Gate!
+      const w = p.w || 2.2;
+      const h = p.h || 1.6;
+      const d = p.d || 0.72;
+      halfH = h / 2;
+      const mat = makeStoneMat(!!p.dark);
+      damageMats.push(mat);
+
+      const g = new THREE.Group();
+      const baseWall = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.86, d), mat);
+      baseWall.position.y = -h * 0.07;
+      baseWall.castShadow = true;
+      baseWall.receiveShadow = true;
+      g.add(baseWall);
+
+      // Crenellated Castle Battlement Merlons across the top!
+      const mCount = Math.max(3, Math.round(w / 0.55));
+      const mW = (w / mCount) * 0.58;
+      for (let i = 0; i < mCount; i++) {
+        const mx = -w / 2 + (i + 0.5) * (w / mCount);
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(mW, h * 0.2, d * 1.04), mat);
+        merlon.position.set(mx, h * 0.44, 0);
+        merlon.castShadow = true;
+        g.add(merlon);
+      }
+
+      // Optional Arched Fortress Gate Door on front face (+Z)
+      if (p.isGate) {
+        const doorMat = new THREE.MeshStandardMaterial({
+          map: this.textures.agedWoodMap,
+          roughness: 0.78,
+          metalness: 0.15,
+        });
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.45, metalness: 0.8 });
+        const dw = Math.min(w * 0.54, 1.05);
+        const dh = h * 0.68;
+        const door = new THREE.Mesh(new THREE.BoxGeometry(dw, dh, 0.09), doorMat);
+        door.position.set(0, -h * 0.5 + dh / 2, d * 0.49);
+        g.add(door);
+
+        const archFrame = new THREE.Mesh(
+          new THREE.TorusGeometry(dw / 2, 0.065, 8, 16, Math.PI),
+          frameMat
+        );
+        archFrame.position.set(0, -h * 0.5 + dh * 0.85, d * 0.51);
+        g.add(archFrame);
+
+        const ironBar = new THREE.Mesh(new THREE.BoxGeometry(dw + 0.06, 0.07, 0.11), frameMat);
+        ironBar.position.set(0, -h * 0.5 + dh * 0.45, d * 0.51);
+        g.add(ironBar);
+      }
+
+      mesh = g;
+      body = new CANNON.Body({ mass: w * h * d * 1.65, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    } else if (p.type === 'keep') {
+      // Heavy Fortified Square Bastion Keep with Corner Buttress Pilasters & Arrow Slit
+      const w = p.w || 1.2;
+      const h = p.h || 2.2;
+      const d = p.d || 1.05;
+      halfH = h / 2;
+      const mat = makeStoneMat(!!p.dark);
+      damageMats.push(mat);
+      const slitMat = new THREE.MeshStandardMaterial({ color: 0x10131a, roughness: 0.9 });
+
+      const g = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      core.castShadow = true;
+      core.receiveShadow = true;
+      g.add(core);
+
+      // 4 Reinforced Corner Buttress Columns + Top Corner Merlons
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.18, h * 1.02, 0.18), mat);
+          pil.position.set(sx * (w / 2 - 0.04), 0, sz * (d / 2 - 0.04));
+          pil.castShadow = true;
+          g.add(pil);
+
+          const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.24), mat);
+          m.position.set(sx * (w / 2 - 0.08), h / 2 + 0.1, sz * (d / 2 - 0.08));
+          g.add(m);
+        }
+      }
+
+      // Embrasure Window
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.16, h * 0.28, 0.08), slitMat);
+      win.position.set(0, h * 0.08, d / 2 + 0.01);
+      g.add(win);
+
+      mesh = g;
+      body = new CANNON.Body({ mass: w * h * d * 1.9, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)));
+      body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
+    } else if (p.type === 'flag') {
+      // Arabian Fortress War Pennant Flag (waves in the wind & topples when castle falls!)
+      const h = 1.45;
+      halfH = h / 2;
+      matKind = 'wood';
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.04, h, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe6b846, metalness: 0.78, roughness: 0.3 })
+      );
+      pole.castShadow = true;
+      g.add(pole);
+
+      const finial = new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.85, roughness: 0.22 })
+      );
+      finial.position.y = h / 2 + 0.04;
+      g.add(finial);
+
+      const cloth = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 0.48),
+        new THREE.MeshStandardMaterial({
+          map: this.textures.castleBannerMap,
+          side: THREE.DoubleSide,
+          roughness: 0.65,
+        })
+      );
+      cloth.position.set(0.49, h / 2 - 0.26, 0);
+      cloth.name = 'flag_cloth';
+      cloth.castShadow = true;
+      g.add(cloth);
+
+      mesh = g;
+      body = new CANNON.Body({ mass: 0.45, material: this.defaultPhysMat, ...sleepConfig });
+      body.addShape(new CANNON.Box(new CANNON.Vec3(0.14, h / 2, 0.14)));
       body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
     } else if (p.type === 'log') {
       const r = p.r || 0.4;
       const len = p.len || 2.6;
       const axis = p.axis || 'z';
       halfH = axis === 'y' ? len / 2 : r;
+      matKind = 'wood';
 
       const sideMat = new THREE.MeshStandardMaterial({
         map: this.textures.barkMap,
@@ -574,12 +773,13 @@ export class CastleCannonGame {
         map: this.textures.logEndMap,
         roughness: 0.82,
       });
+      damageMats.push(sideMat);
       const geo = new THREE.CylinderGeometry(r, r, len, 14);
       mesh = new THREE.Mesh(geo, [sideMat, capMat, capMat]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
 
-      body = new CANNON.Body({ mass: 2.2, material: this.defaultPhysMat, ...sleepConfig });
+      body = new CANNON.Body({ mass: 2.1, material: this.defaultPhysMat, ...sleepConfig });
       body.addShape(new CANNON.Cylinder(r, r, len, 10));
       body.position.set(p.x, PLATFORM_TOP + p.by + halfH, p.z);
       if (axis === 'z') {
@@ -596,7 +796,6 @@ export class CastleCannonGame {
       const col = JAR_COLORS[p.color] || JAR_COLORS.ruby;
 
       const jarGroup = new THREE.Group();
-      // Glossy Liquid Core
       const liquidMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(r * 0.82, r * 0.86, h * 0.72, 16),
         new THREE.MeshStandardMaterial({
@@ -610,7 +809,6 @@ export class CastleCannonGame {
       liquidMesh.position.y = -0.06;
       jarGroup.add(liquidMesh);
 
-      // Outer Translucent Glass Vessel
       const glassMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(r * 0.94, r, h * 0.86, 16),
         new THREE.MeshPhysicalMaterial({
@@ -626,7 +824,6 @@ export class CastleCannonGame {
       glassMesh.castShadow = true;
       jarGroup.add(glassMesh);
 
-      // Gold Collar & Cork Stopper
       const neck = new THREE.Mesh(
         new THREE.CylinderGeometry(r * 0.55, r * 0.65, 0.16, 12),
         new THREE.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.75, roughness: 0.3 })
@@ -663,7 +860,6 @@ export class CastleCannonGame {
       cyl.receiveShadow = true;
       barrelGroup.add(cyl);
 
-      // Glowing Fuse Spark on Top
       const spark = new THREE.Mesh(
         new THREE.SphereGeometry(0.11, 8, 8),
         new THREE.MeshBasicMaterial({ color: 0xffdd55 })
@@ -680,6 +876,7 @@ export class CastleCannonGame {
       const r = p.r || 0.72;
       const h = r * 1.15;
       halfH = h / 2;
+      matKind = 'sandstone';
 
       const domeGroup = new THREE.Group();
       const cap = new THREE.Mesh(
@@ -709,25 +906,45 @@ export class CastleCannonGame {
 
     if (!mesh || !body) return;
 
-    // Start asleep so tower is rock-solid until struck!
+    // Start asleep so castle is rock-solid until struck!
     body.sleep();
     mesh.position.copy(body.position);
     mesh.quaternion.copy(body.quaternion);
 
-    const record = { mesh, body, type: p.type, meta: p, broken: false };
+    const defaultHp = p.type === 'basalt' || p.type === 'keep' || p.type === 'turret'
+      ? (this.levelData.hardMode ? 3 : 2)
+      : p.type === 'stone' || p.type === 'wall'
+        ? 2
+        : 1;
+    const maxHp = Math.max(1, p.hp || defaultHp);
 
-    // Impact listener for shattering jars, exploding barrels, and sound effects
+    const record = {
+      mesh,
+      body,
+      type: p.type,
+      meta: p,
+      broken: false,
+      hp: maxHp,
+      maxHp,
+      matKind,
+      damageMats,
+      lastHitAt: 0,
+    };
+    body.__record = record;
+
+    // Impact listener for shattering jars, exploding barrels, and structural crunch sounds
     body.addEventListener('collide', (ev) => {
       if (record.broken) return;
       const relVel = Math.abs(ev.contact.getImpactVelocityAlongNormal());
       if (relVel < 1.3) return;
 
-      if (record.type === 'jar' && relVel > 2.15) {
+      const jarThresh = this.levelData.hardMode ? 2.45 : 2.1;
+      if (record.type === 'jar' && relVel > jarThresh) {
         this.shatterJar(record);
       } else if (record.type === 'barrel' && relVel > 2.35) {
         this.detonateBarrel(record);
       } else if (relVel > 2.6) {
-        this.sound.playImpact(record.type === 'plank' || record.type === 'log' ? 'wood' : 'stone', relVel);
+        this.sound.playImpact(record.matKind === 'wood' ? 'wood' : 'stone', relVel);
       }
     });
 
@@ -863,17 +1080,20 @@ export class CastleCannonGame {
     body.addEventListener('collide', (ev) => {
       if (proj.exploded) return;
       const p = new THREE.Vector3(body.position.x, body.position.y, body.position.z);
+      const hitRec = ev.body && ev.body.__record;
+      const impactDir = new THREE.Vector3(body.velocity.x, body.velocity.y, body.velocity.z);
+      if (impactDir.lengthSq() > 0.01) impactDir.normalize();
+      else impactDir.set(0, 0, -1);
 
       if (proj.ammoType === 'bomb') {
         proj.exploded = true;
-        this.triggerExplosion(p, 5.4, 28, 0xff6e1a);
+        this.triggerExplosion(p, 5.5, 30, 0xff6e1a, 2);
         this.removeProjectile(proj);
       } else if (proj.ammoType === 'cluster') {
         proj.exploded = true;
         this.sound.playClusterSplit();
-        this.triggerExplosion(p, 3.8, 18, 0x22e078);
+        this.triggerExplosion(p, 3.8, 19, 0x22e078, 1);
         this.removeProjectile(proj);
-        // Spawn 5 explosive mini-bomblets fanning out across the fortress!
         for (let k = 0; k < 5; k++) {
           const ang = (k / 5) * Math.PI * 2 + 0.3;
           const bPos = new THREE.Vector3(p.x + Math.cos(ang) * 0.55, p.y + 0.65, p.z + Math.sin(ang) * 0.45);
@@ -886,22 +1106,128 @@ export class CastleCannonGame {
         }
       } else if (proj.ammoType === 'bomblet') {
         proj.exploded = true;
-        this.triggerExplosion(p, 3.6, 19, 0x22e078);
+        this.triggerExplosion(p, 3.6, 20, 0x22e078, 1);
         this.removeProjectile(proj);
       } else if (proj.ammoType === 'mega') {
         proj.exploded = true;
         this.sound.playSeismicBlast();
-        this.triggerExplosion(p, 8.4, 46, 0xb44cff);
+        this.triggerExplosion(p, 8.6, 48, 0xb44cff, 3);
         this.slowMoTimer = 0.65;
         this.removeProjectile(proj);
-      } else if (Math.abs(ev.contact.getImpactVelocityAlongNormal()) > 3) {
-        this.sound.playImpact('stone', 6);
-        this.spawnBurstParticles(p, 0xffd17a, 8, 5, 0.35, 0.12);
+      } else if (Math.abs(ev.contact.getImpactVelocityAlongNormal()) > 2.8) {
+        this.sound.playImpact(hitRec && hitRec.matKind === 'wood' ? 'wood' : 'stone', 7);
+        this.spawnBurstParticles(p, 0xffd17a, 9, 5.5, 0.36, 0.13);
+        if (hitRec && !hitRec.broken && hitRec.type !== 'jar' && hitRec.type !== 'barrel') {
+          this.damageStructureBlock(hitRec, 1, p, impactDir);
+        }
       }
     });
 
     this.world.addBody(body);
     this.projectiles.push(proj);
+  }
+
+  damageStructureBlock(record, dmg, impactPos, impactDir) {
+    if (!record || record.broken) return;
+    if (record.type === 'jar' || record.type === 'barrel') return;
+    const nowMs = performance.now();
+    if (nowMs - (record.lastHitAt || 0) < 135) return;
+    record.lastHitAt = nowMs;
+
+    record.hp -= dmg;
+    const bp = new THREE.Vector3(record.body.position.x, record.body.position.y, record.body.position.z);
+    const dir = impactDir ? impactDir.clone().normalize() : new THREE.Vector3(0, 0, -1);
+
+    // Wake up nearby & overlying castle blocks so the structure visibly shudders, leans & collapses!
+    for (const other of this.bodies) {
+      if (other.broken) continue;
+      const dist = Math.hypot(
+        other.body.position.x - bp.x,
+        other.body.position.z - bp.z
+      );
+      if (dist < 3.4 && other.body.position.y >= bp.y - 0.8) {
+        other.body.wakeUp();
+      }
+    }
+
+    if (record.hp <= 0) {
+      this.shatterStructureBlock(record, dir);
+      return;
+    }
+
+    // Apply strong structural knock/destabilize jolt on Hit 1 / Hit 2
+    record.body.wakeUp();
+    const knock = record.matKind === 'wood' ? 9.5 : 13.5;
+    record.body.applyImpulse(new CANNON.Vec3(dir.x * knock, 1.8, dir.z * knock));
+
+    // Swap material texture to visibly CRACKED (Stage 1) or HEAVILY FRACTURED (Stage 2)!
+    const stage = record.hp === 1 && record.maxHp >= 3 ? 2 : 1;
+    const crackMap =
+      record.matKind === 'basalt'
+        ? stage >= 2
+          ? this.textures.basaltCrack2
+          : this.textures.basaltCrack1
+        : record.matKind === 'sandstone'
+          ? stage >= 2
+            ? this.textures.sandstoneCrack2
+            : this.textures.sandstoneCrack1
+          : record.matKind === 'stone'
+            ? stage >= 2
+              ? this.textures.stoneCrack2
+              : this.textures.stoneCrack1
+            : null;
+
+    if (crackMap && record.damageMats) {
+      for (const m of record.damageMats) {
+        m.map = crackMap;
+        m.needsUpdate = true;
+      }
+    }
+
+    // Rubble chips + dust burst + screen micro-shake for crunchy multi-hit feedback!
+    const chipCol = record.matKind === 'wood' ? 0xb4783e : record.matKind === 'basalt' ? 0x52586a : 0xc6a97a;
+    this.spawnBurstParticles(impactPos || bp, chipCol, 10, 6.2, 0.52, 0.14);
+    this.spawnBurstParticles(impactPos || bp, 0xc8c2b4, 6, 3.2, 0.58, 0.22);
+    this.shakeScreen(0.11, 0.12);
+    this.score += 60;
+  }
+
+  shatterStructureBlock(record, impactDir) {
+    if (!record || record.broken) return;
+    record.broken = true;
+    const bp = new THREE.Vector3(record.body.position.x, record.body.position.y, record.body.position.z);
+    const dir = impactDir ? impactDir.clone().normalize() : new THREE.Vector3(0, 0, -1);
+
+    this.levelGroup.remove(record.mesh);
+    this.queueRemoveBody(record.body);
+
+    // Dramatic 3D Stone/Wood Rubble Shatter + Dust Cloud!
+    const rubbleCol = record.matKind === 'wood' ? 0xa86b35 : record.matKind === 'basalt' ? 0x4b5163 : 0xbba484;
+    this.spawnBurstParticles(bp, rubbleCol, 16, 8.2, 0.78, 0.22);
+    this.spawnBurstParticles(bp, 0xd4cfc2, 10, 4.4, 0.82, 0.34);
+    this.sound.playImpact(record.matKind === 'wood' ? 'wood' : 'stone', 11);
+    this.shakeScreen(0.19, 0.18);
+    this.score += 120;
+
+    // Trigger Structural Collapse Cascade: overlying blocks lose support and tumble realistically!
+    for (const other of this.bodies) {
+      if (other.broken) continue;
+      const dx = other.body.position.x - bp.x;
+      const dy = other.body.position.y - bp.y;
+      const dz = other.body.position.z - bp.z;
+      const horiz = Math.hypot(dx, dz);
+      if (horiz < 2.6 && dy > -0.35 && dy < 5.5) {
+        other.body.wakeUp();
+        const pushScale = Math.max(0.3, 1 - horiz / 2.6);
+        other.body.applyImpulse(
+          new CANNON.Vec3(
+            (dir.x * 3.8 + (dx >= 0 ? 1.1 : -1.1)) * pushScale,
+            -1.4 * pushScale,
+            (dir.z * 3.8 - 0.8) * pushScale
+          )
+        );
+      }
+    }
   }
 
   queueRemoveBody(body) {
@@ -979,12 +1305,12 @@ export class CastleCannonGame {
     this.queueRemoveBody(record.body);
 
     this.score += 400;
-    this.triggerExplosion(pos, 6.4, 34);
+    this.triggerExplosion(pos, 6.4, 34, 0xff6e1a, 2);
     this.slowMoTimer = 0.52;
     this.emitHud();
   }
 
-  triggerExplosion(center, radius, forceMag, coreColor = 0xff6e1a) {
+  triggerExplosion(center, radius, forceMag, coreColor = 0xff6e1a, blastDmg = 2) {
     this.sound.playExplosion();
     this.shakeScreen(radius > 7 ? 0.65 : 0.45, radius > 7 ? 0.55 : 0.42);
 
@@ -1017,14 +1343,15 @@ export class CastleCannonGame {
     this.spawnBurstParticles(center, 0xffe066, 16, 11.0, 0.55, 0.16);
     this.spawnBurstParticles(center, 0x454545, 14, 6.0, 1.05, 0.38);
 
-    // Radial Physics Impulse + Chain Reactions
+    // Radial Physics Impulse + Structural Multi-Hit Damage + Chain Reactions
     const chainBarrels = [];
     const chainJars = [];
+    const damagedBlocks = [];
 
     for (const rec of this.bodies) {
       if (rec.broken) continue;
       const bp = new THREE.Vector3(rec.body.position.x, rec.body.position.y, rec.body.position.z);
-      const diff = bp.sub(center);
+      const diff = bp.clone().sub(center);
       const dist = diff.length();
       if (dist < radius) {
         rec.body.wakeUp();
@@ -1041,8 +1368,15 @@ export class CastleCannonGame {
           chainBarrels.push(rec);
         } else if (rec.type === 'jar' && dist < radius * 0.78) {
           chainJars.push(rec);
+        } else if (rec.type !== 'jar' && rec.type !== 'barrel' && dist < radius * 0.72) {
+          const dmg = dist < radius * 0.45 ? blastDmg : 1;
+          damagedBlocks.push({ rec, dmg, bp, dir });
         }
       }
+    }
+
+    for (const db of damagedBlocks) {
+      this.damageStructureBlock(db.rec, db.dmg, db.bp, db.dir);
     }
 
     // Stagger chain reactions slightly for dramatic cascade!
@@ -1177,6 +1511,11 @@ export class CastleCannonGame {
         const spark = rec.mesh.getObjectByName('fuse_spark');
         if (spark) {
           spark.scale.setScalar(0.85 + 0.35 * Math.sin(now * 0.02));
+        }
+      } else if (rec.type === 'flag') {
+        const cloth = rec.mesh.getObjectByName('flag_cloth');
+        if (cloth) {
+          cloth.rotation.y = Math.sin(now * 0.0055 + rec.meta.x) * 0.24;
         }
       }
 
