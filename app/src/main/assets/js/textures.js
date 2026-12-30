@@ -639,6 +639,128 @@ export function createTextureLibrary() {
     lib.metalEnvMap = envTex;
   }
 
+  // 16b. Medieval Castle Masonry (irregular cut stone blocks like classic storybook castles)
+  //      Three tints share one block layout + bump map: grey granite, desert sandstone, dark slate.
+  {
+    const S = 512;
+    const layoutRand = seededRand(4242);
+    const rows = 6;
+    const rowH = S / rows;
+    const blocks = [];
+    for (let r = 0; r < rows; r++) {
+      let x = -layoutRand() * 60;
+      while (x < S) {
+        const w = 70 + layoutRand() * 75;
+        blocks.push({ x, y: r * rowH, w, h: rowH, shade: layoutRand(), chip: layoutRand() });
+        x += w;
+      }
+    }
+
+    const drawMasonry = (base, mortar, hi, lo, seed) => {
+      const { c, ctx } = makeCanvas(S, S);
+      const rand = seededRand(seed);
+      ctx.fillStyle = mortar;
+      ctx.fillRect(0, 0, S, S);
+      for (const b of blocks) {
+        const k = (b.shade - 0.5) * 30;
+        const R = Math.max(0, Math.min(255, base[0] + k));
+        const G = Math.max(0, Math.min(255, base[1] + k));
+        const B = Math.max(0, Math.min(255, base[2] + k));
+        const x0 = b.x + 4, y0 = b.y + 4, w0 = b.w - 8, h0 = b.h - 8;
+        ctx.fillStyle = `rgb(${R | 0},${G | 0},${B | 0})`;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x0, y0, w0, h0, 9);
+        else ctx.rect(x0, y0, w0, h0);
+        ctx.fill();
+        // Bevel light (top-left) & shadow (bottom-right)
+        ctx.fillStyle = hi;
+        ctx.fillRect(x0 + 4, y0 + 2, w0 - 8, 6);
+        ctx.fillRect(x0 + 2, y0 + 4, 5, h0 - 8);
+        ctx.fillStyle = lo;
+        ctx.fillRect(x0 + 4, y0 + h0 - 8, w0 - 8, 7);
+        ctx.fillRect(x0 + w0 - 7, y0 + 4, 6, h0 - 8);
+        // Occasional weathering chip / hairline crack
+        if (b.chip > 0.72) {
+          ctx.strokeStyle = 'rgba(30,30,34,0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          let cx = x0 + w0 * (0.2 + rand() * 0.6);
+          let cy = y0 + 6;
+          ctx.moveTo(cx, cy);
+          for (let s = 0; s < 3; s++) {
+            cx += (rand() - 0.5) * 18;
+            cy += h0 * 0.22;
+            ctx.lineTo(cx, cy);
+          }
+          ctx.stroke();
+        }
+      }
+      // Fine grain speckle
+      for (let i = 0; i < 3800; i++) {
+        const x = rand() * S;
+        const y = rand() * S;
+        const s = 1 + rand() * 2.2;
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.12)';
+        ctx.fillRect(x, y, s, s);
+      }
+      return c;
+    };
+
+    lib.castleGreyMap = finalizeTexture(
+      drawMasonry([150, 156, 164], '#4a4f58', 'rgba(255,255,255,0.28)', 'rgba(20,24,32,0.30)', 5101), 1, 1, true
+    );
+    lib.castleSandMap = finalizeTexture(
+      drawMasonry([206, 176, 128], '#6e5434', 'rgba(255,246,220,0.32)', 'rgba(80,52,20,0.30)', 5102), 1, 1, true
+    );
+    lib.castleDarkMap = finalizeTexture(
+      drawMasonry([96, 102, 116], '#2a2e36', 'rgba(220,228,240,0.20)', 'rgba(8,10,16,0.36)', 5103), 1, 1, true
+    );
+
+    // Shared bump (mortar grooves recessed)
+    const { c: bc, ctx: bctx } = makeCanvas(S, S);
+    bctx.fillStyle = '#2a2a2a';
+    bctx.fillRect(0, 0, S, S);
+    for (const b of blocks) {
+      bctx.fillStyle = '#d0d0d0';
+      bctx.beginPath();
+      if (bctx.roundRect) bctx.roundRect(b.x + 5, b.y + 5, b.w - 10, b.h - 10, 9);
+      else bctx.rect(b.x + 5, b.y + 5, b.w - 10, b.h - 10);
+      bctx.fill();
+    }
+    lib.castleBump = finalizeTexture(bc, 1, 1, false);
+  }
+
+  // 16c. Terracotta Roof Shingles (conical tower roofs)
+  {
+    const { c, ctx } = makeCanvas(256, 256);
+    const rand = seededRand(6161);
+    ctx.fillStyle = '#7a3a16';
+    ctx.fillRect(0, 0, 256, 256);
+    const rowsR = 8;
+    const rh = 256 / rowsR;
+    for (let r = 0; r < rowsR; r++) {
+      const cols = 8;
+      const cw = 256 / cols;
+      const off = (r % 2) * cw * 0.5;
+      for (let k = -1; k <= cols; k++) {
+        const x = k * cw + off;
+        const y = r * rh;
+        const sh = (rand() - 0.5) * 34;
+        ctx.fillStyle = `rgb(${(198 + sh) | 0},${(104 + sh * 0.6) | 0},${(48 + sh * 0.3) | 0})`;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y);
+        ctx.lineTo(x + cw - 2, y);
+        ctx.lineTo(x + cw - 2, y + rh * 0.62);
+        ctx.quadraticCurveTo(x + cw / 2, y + rh * 1.08, x + 2, y + rh * 0.62);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,214,160,0.25)';
+        ctx.fillRect(x + 4, y + 2, cw - 8, 3);
+      }
+    }
+    lib.roofTileMap = finalizeTexture(c, 1, 1, true);
+  }
+
   // 17. Multi-Stage Structural Fracture / Crack Textures (Hit 1 = Cracked, Hit 2 = Heavy Fractures!)
   {
     const drawCracks = (ctx, severity, seed) => {
@@ -692,6 +814,12 @@ export function createTextureLibrary() {
     lib.stoneCrack2 = cloneWithCracks(lib.stoneMap, 2, 1704);
     lib.basaltCrack1 = cloneWithCracks(lib.basaltMap, 1, 1705);
     lib.basaltCrack2 = cloneWithCracks(lib.basaltMap, 2, 1706);
+    lib.castleGreyCrack1 = cloneWithCracks(lib.castleGreyMap, 1, 1711);
+    lib.castleGreyCrack2 = cloneWithCracks(lib.castleGreyMap, 2, 1712);
+    lib.castleSandCrack1 = cloneWithCracks(lib.castleSandMap, 1, 1713);
+    lib.castleSandCrack2 = cloneWithCracks(lib.castleSandMap, 2, 1714);
+    lib.castleDarkCrack1 = cloneWithCracks(lib.castleDarkMap, 1, 1715);
+    lib.castleDarkCrack2 = cloneWithCracks(lib.castleDarkMap, 2, 1716);
   }
 
   // 18. Royal Arabian Fortress War Pennant Texture (Crimson & Gold Crescent/Diamond)
